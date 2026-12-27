@@ -328,9 +328,16 @@ enum ScrollPhase: Int64 { case none = 0, began = 1, changed = 2, ended = 4 }
 enum MomentumPhase: Int64 { case none = 0, begin = 1, `continue` = 2, end = 3 }
 var scrollPhaseOpen = false
 
+/// 1: the content follows the finger, as with Natural Scrolling on; -1: the other way. Follows the Mac's
+/// setting, or invertScroll when that is off. Read as each scroll begins, so a change in System Settings
+/// counts from the next touch, and a scroll keeps its direction through its momentum.
+func scrollDirection(follow: Bool, natural: Bool, invert: Bool) -> Double { (follow ? natural : !invert) ? 1 : -1 }
+/// macOS counts a missing value as on.
+func systemNaturalScroll() -> Bool { defaults.object(forKey: "com.apple.swipescrolldirection") as? Bool ?? true }
+var scrollDir = 1.0
+
 func scroll(_ dx: Double, _ dy: Double, _ phase: ScrollPhase = .none, momentum: MomentumPhase = .none) {
-    let dir = cfg.invertScroll ? -1.0 : 1.0
-    accX += dx * cfg.scrollScale * dir; accY += dy * cfg.scrollScale * dir
+    accX += dx * cfg.scrollScale * scrollDir; accY += dy * cfg.scrollScale * scrollDir
     let ix = Int32(accX.rounded(.towardZero)), iy = Int32(accY.rounded(.towardZero))
     let marker = phase == .began || phase == .ended || momentum == .begin || momentum == .end   // sent even without movement
     if ix == 0 && iy == 0 && !marker { return }
@@ -344,6 +351,7 @@ func scroll(_ dx: Double, _ dy: Double, _ phase: ScrollPhase = .none, momentum: 
 }
 
 func beginScroll(at t: Double = now()) {
+    scrollDir = scrollDirection(follow: cfg.followSystemScroll, natural: systemNaturalScroll(), invert: cfg.invertScroll)
     scroll(0, 0, .began); scrollPhaseOpen = true
     scrollPath.begin(at: t, smooth: cfg.smoothGestures, interval: activeDevice?.reportTimes.interval)
 }
@@ -768,7 +776,7 @@ func commit() {
             dragOffset = .zero; restingPts = [p]; unconfirmedMove = false
             edgeSnap = edgeGrab(p)
             let win = windowAt(p), app = win?.owner ?? ""
-            let onTitlebar = win.map { $0.layer == 0 && p.y - $0.frame.minY < cfg.titlebar } ?? false
+            let onTitlebar = win.map { $0.layer == 0 && !fillsDisplay($0.frame) && p.y - $0.frame.minY < cfg.titlebar } ?? false
             let onDesktop = win == nil   // nothing to scroll there: select and move icons instead
             inDragApp = cfg.dragApps.contains(app) || onTitlebar || edgeSnap != nil || onDesktop
             canHold = !inDragApp || onDesktop   // in title bars, drag apps and at edges a press is only ever a drag

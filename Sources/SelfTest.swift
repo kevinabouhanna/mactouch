@@ -190,6 +190,10 @@ func runSelfTest() -> Never {
     expect(!through(0, CGRect(x: -900, y: 220, width: 700, height: 500)), "a normal window is not")
     expect(!through(101, CGRect(x: -1440, y: 30, width: 280, height: 300)), "nor a menu")
     expect(through(20, cx158), "a layer over the whole display is passed through")
+    expect(!through(0, cx158), "an app's window that fills the display is not")
+    expect(scrollDirection(follow: true, natural: true, invert: true) == 1, "following the system, natural scrolling on: content follows the finger, whatever the manual setting")
+    expect(scrollDirection(follow: true, natural: false, invert: false) == -1, "natural scrolling off: the other way")
+    expect(scrollDirection(follow: false, natural: false, invert: false) == 1 && scrollDirection(follow: false, natural: true, invert: true) == -1, "not following: the manual setting decides")
     expect(through(0, alpha: 0, CGRect(x: -900, y: 220, width: 70, height: 50)), "an invisible window is passed through")
 
     // Momentum: the release speed leaves out the lift-off jump, and a finger that stopped gets none.
@@ -461,6 +465,7 @@ func runSelfTest() -> Never {
     // 5 pt at 89 Hz, then the lift (no momentum, which needs the real clock).
     cfg.momentum = 0
     func scrolled(smooth: Bool, ticks: Bool = true, end: () -> Void) -> [PostedEvent] {
+        cfg.followSystemScroll = false; cfg.invertScroll = false
         cfg.smoothGestures = smooth; recordedEvents = []; accX = 0; accY = 0
         beginScroll(at: 0)
         var k = 1

@@ -160,7 +160,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, "One-Finger Scroll" + suffix, #selector(toggle(_:)), on: p["oneFingerScroll"] as? Bool ?? cfg.oneFingerScroll,
             obj: ["oneFingerScroll", mp as Any])
         add(menu, "Two-Finger Tap Right-Clicks" + only, #selector(toggle(_:)), on: cfg.twoFingerTap, obj: ["twoFingerTap"], enabled: multi)
-        add(menu, "Invert Scrolling", #selector(toggle(_:)), on: cfg.invertScroll, obj: ["invertScroll"])
+        add(menu, "Follow System Scroll Direction", #selector(toggle(_:)), on: cfg.followSystemScroll, obj: ["followSystemScroll"])
+        add(menu, "Invert Scrolling", #selector(toggle(_:)), on: cfg.invertScroll && !cfg.followSystemScroll, obj: ["invertScroll"], enabled: !cfg.followSystemScroll)
         keyboardItems(menu)
         choices(menu, "Pinch" + only, "zoom", cfg.zoom, [("Trackpad Zoom", "gesture"), ("⌘+ / ⌘− Keys", "keys"), ("Off", "off")]).isEnabled = multi
         longPress(menu, suffix, mp, p)
@@ -320,6 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "smoothGestures": return profile == nil ? cfg.smoothGestures : false
         case "twoFingerTap": return cfg.twoFingerTap
         case "returnPointer": return cfg.returnPointer
+        case "followSystemScroll": return cfg.followSystemScroll
         case "invertScroll": return cfg.invertScroll
         case "keepKeyboard": return cfg.keepKeyboard
         case "autoKeyboard": return cfg.autoKeyboard

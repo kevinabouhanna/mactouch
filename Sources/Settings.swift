@@ -7,7 +7,7 @@ struct Config {
     var vid = 0x222A, pid = 0, display = "0x2613:0x2023"
     var flipX = false, flipY = false, swap = false
     var cal: [Double] = [1, 0, 1, 0]
-    var oneFingerScroll = false, twoFingerTap = false, invertScroll = false, paused = false, keepKeyboard = true, autoKeyboard = true
+    var oneFingerScroll = false, twoFingerTap = false, followSystemScroll = true, invertScroll = false, paused = false, keepKeyboard = true, autoKeyboard = true
     var keyboardFollowsTouch = true, returnPointer = true, holdLeftButton = false, smoothGestures = false
     var pianoOctaves = 3, pianoSound = 0, pianoShift = 0, pianoDynamics = false
     var musicMode = "piano", strumSound = 46, thereminWave = 0, thereminSnap = false, metronomeBPM = 0
@@ -44,7 +44,8 @@ let options = [
     Option(flag: "--two-finger-tap", key: "twoFingerTap", kind: .bool, help: "a two-finger tap right-clicks"),
     Option(flag: "--scroll-scale", key: "scrollScale", kind: .double, help: "scroll speed (1.0)"),
     Option(flag: "--momentum", key: "momentum", kind: .double, help: "after a scroll, speed kept per millisecond (0.998; 0 off)"),
-    Option(flag: "--invert-scroll", key: "invertScroll", kind: .bool, help: "reverse scrolling"),
+    Option(flag: "--invert-scroll", key: "invertScroll", kind: .bool, help: "reverse scrolling, when it does not follow the system"),
+    Option(flag: "--follow-system-scroll", key: "followSystemScroll", kind: .bool, help: "scroll in the direction of the Mac's Natural Scrolling setting (on)"),
     Option(flag: "--zoom", key: "zoom", kind: .zoom, help: "pinch as gesture (trackpad zoom), keys (Cmd+/Cmd-) or off"),
     Option(flag: "--zoom-scale", key: "zoomScale", kind: .double, help: "pinch sensitivity (1.0)"),
     Option(flag: "--zoom-key-apps", key: "zoomKeyApps", kind: .list, help: "A,B: apps (window owner names) where pinch sends Cmd+/Cmd-"),
@@ -185,7 +186,7 @@ func loadConfig() -> Config {
         rd("smoothGestures", \.smoothGestures)
     }
     rd("twoFingerTap", \.twoFingerTap); rd("returnPointer", \.returnPointer)
-    rd("invertScroll", \.invertScroll); rd("paused", \.paused); rd("keepKeyboard", \.keepKeyboard)
+    rd("followSystemScroll", \.followSystemScroll); rd("invertScroll", \.invertScroll); rd("paused", \.paused); rd("keepKeyboard", \.keepKeyboard)
     rd("scrollScale", \.scrollScale); rd("momentum", \.momentum); c.momentum = min(max(c.momentum, 0), 0.999)
     rd("zoomScale", \.zoomScale); rd("titlebar", \.titlebar)
     rd("ringColor", \.ringColor); rd("zoom", \.zoom); rd("swipes", \.swipes); rd("edge", \.edge); rd("dragApps", \.dragApps); rd("zoomKeyApps", \.zoomKeyApps)

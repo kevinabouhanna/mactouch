@@ -132,8 +132,9 @@ func toScreen(_ f: CGPoint) -> CGPoint {
     return CGPoint(x: (b.minX + f.x * (b.width - 1)).rounded(), y: (b.minY + f.y * (b.height - 1)).rounded())
 }
 
-// Windows a touch never lands on: invisible ones; ones that cover the whole display (the Dock,
-// Notification Center and the Accessibility Keyboard all keep transparent full-screen layers); and the
+// Windows a touch never lands on: invisible ones; layers that cover the whole display (the Dock,
+// Notification Center and the Accessibility Keyboard all keep transparent full-screen ones, above the
+// normal window level: an app's own window that fills the display is at level 0, and is touched); and the
 // pointer itself. WindowServer lists the pointer as a 23 x 22 pt "Cursor" window at times, notably
 // just after it moved to another display. MacTouch moves it to the finger before it looks, so the
 // pointer was found instead of the title bar under it ("down in Window Server" in logs). It is known
@@ -141,8 +142,8 @@ func toScreen(_ f: CGPoint) -> CGPoint {
 let cursorLevel = Int(CGWindowLevelForKey(.cursorWindow))
 func passesThrough(_ w: [String: Any], frame r: CGRect, display: CGRect) -> Bool {
     let cursor = w[kCGWindowOwnerName as String] as? String == "Window Server" && w[kCGWindowName as String] as? String == "Cursor"
-    return (w[kCGWindowAlpha as String] as? Double ?? 1) == 0 || r.contains(display) || (w[kCGWindowLayer as String] as? Int ?? 0) >= cursorLevel
-        || cursor
+    let layer = w[kCGWindowLayer as String] as? Int ?? 0
+    return (w[kCGWindowAlpha as String] as? Double ?? 1) == 0 || layer != 0 && r.contains(display) || layer >= cursorLevel || cursor
 }
 
 // The on-screen windows a touch can land on, front to back.
@@ -196,15 +197,18 @@ func nearWindowButton(_ p: CGPoint, _ buttons: [CGRect], fullScreen: Bool = fals
     !fullScreen && buttons.contains { $0.insetBy(dx: -buttonReach, dy: -buttonReach).contains(p) }
 }
 
+func fillsDisplay(_ r: CGRect) -> Bool { r.contains(CGDisplayBounds(targetDisplay())) }
+
 // A touch within cfg.edge points of a normal window's left, right or bottom edge, or just above its
 // top edge, should resize it. Touches scatter by about that much, so the press is moved onto the
-// edge (1 pt outside the frame, inside the resize zone). Returns that point, or nil.
+// edge (1 pt outside the frame, inside the resize zone). Returns that point, or nil. A window that fills
+// the display has no edge to grab.
 func edgeGrab(_ p: CGPoint) -> CGPoint? {
     let t = cfg.edge
     guard t > 0 else { return nil }
     for (_, r, layer) in touchableWindows() {
         guard r.insetBy(dx: -t, dy: -t).contains(p) else { continue }
-        guard layer == 0 else { return nil }   // the topmost window here decides
+        guard layer == 0, !fillsDisplay(r) else { return nil }   // the topmost window here decides
         var q = p
         if abs(p.x - r.minX) <= t { q.x = r.minX - 1 } else if abs(p.x - r.maxX) <= t { q.x = r.maxX }
         if abs(p.y - r.maxY) <= t { q.y = r.maxY } else if p.y < r.minY { q.y = r.minY - 1 }

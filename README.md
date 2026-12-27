@@ -148,7 +148,8 @@ and Zoom): [Gestures](docs/HOW-IT-WORKS.md#gestures).
 | Return Pointer After Touch | Put the pointer back where the mouse or trackpad left it, so touch and mouse feel like two pointers (on by default); [details](docs/HOW-IT-WORKS.md#pointer-return) |
 | One-Finger Scroll | iPad-style scrolling. Per screen: with several connected, the item names the screen touched last |
 | Two-Finger Tap Right-Clicks | Two-finger tap as a right click (multi-touch screens only) |
-| Invert Scrolling | Reverse both scroll gestures |
+| Follow System Scroll Direction | Scroll as the Mac's Natural Scrolling setting says (on by default); a change there counts from the next touch |
+| Invert Scrolling | Reverse both scroll gestures, when they do not follow the system |
 | Accessibility Keyboard ▸ Show Keyboard | Turn the macOS Accessibility Keyboard on or off |
 | Accessibility Keyboard ▸ Off While No Touchscreen Is Connected | Turn the keyboard off while no touch screen is connected, and back on when one connects; [details](docs/HOW-IT-WORKS.md#accessibility-keyboard) |
 | Accessibility Keyboard ▸ Keep Keyboard Position | Put the keyboard back where it was after display sleep, wake and unlock |
@@ -321,6 +322,7 @@ switches take `=false` to turn them off.
 | `--hold=` | `0.6` | Long-press time in seconds |
 | `--hold-left-button` | off | A long press holds the left button down until the lift, instead of right-clicking |
 | `--scroll-scale=`, `--invert-scroll` | `1.0`, off | Scroll speed and direction |
+| `--follow-system-scroll` | on | Take the scroll direction from the Mac's Natural Scrolling setting; `--invert-scroll` counts only when this is off |
 | `--momentum=` | `0.998` | Share of a scroll's speed kept every millisecond after the lift (UIScrollView's normal rate); `0` turns momentum off |
 | `--smooth-gestures` | off | Smooth Scroll and Zoom: scrolls and zooms follow the fingers 8 to 25 ms behind, at a steady rate |
 | `--zoom=` | `gesture` | Pinch as trackpad magnify (`gesture`), ⌘+/⌘− (`keys`) or `off` |
