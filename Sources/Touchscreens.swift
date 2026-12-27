@@ -788,8 +788,9 @@ let tapCB: CGEventTapCallBack = { _, type, event, _ in
         $0.kind == .singleTouch && $0.seized == nil && ($0.touching || t - $0.lastReport < 0.08) && $0.driven
     }
     if fromTouch { return nil }
+    if type != .mouseMoved { handUsed() }
     if [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged].contains(type),
-       event.getIntegerValueField(.mouseEventDeltaX) != 0 || event.getIntegerValueField(.mouseEventDeltaY) != 0 { handMoved() }
+       event.getIntegerValueField(.mouseEventDeltaX) != 0 || event.getIntegerValueField(.mouseEventDeltaY) != 0 { handMoved(); handUsed() }
     return Unmanaged.passUnretained(event)
 }
 func startEventTap() {

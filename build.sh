@@ -50,6 +50,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>3.5.0</string>
     <key>LSMinimumSystemVersion</key>
     <string>$MIN_MACOS</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>MacTouch turns down the sound played through your touch display. Nothing is recorded.</string>
     <key>LSUIElement</key>
     <true/>
 </dict>

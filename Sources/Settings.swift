@@ -8,6 +8,7 @@ struct Config {
     var flipX = false, flipY = false, swap = false
     var cal: [Double] = [1, 0, 1, 0]
     var oneFingerScroll = false, twoFingerTap = false, followSystemScroll = true, invertScroll = false, paused = false, keepKeyboard = true, autoKeyboard = true
+    var hidePointer = true, edgeSwipes = true, mediaKeys = true
     var keyboardFollowsTouch = true, returnPointer = true, holdLeftButton = false, smoothGestures = false
     var pianoOctaves = 3, pianoSound = 0, pianoShift = 0, pianoDynamics = false
     var musicMode = "piano", strumSound = 46, thereminWave = 0, thereminSnap = false, metronomeBPM = 0
@@ -46,6 +47,9 @@ let options = [
     Option(flag: "--momentum", key: "momentum", kind: .double, help: "after a scroll, speed kept per millisecond (0.998; 0 off)"),
     Option(flag: "--invert-scroll", key: "invertScroll", kind: .bool, help: "reverse scrolling, when it does not follow the system"),
     Option(flag: "--follow-system-scroll", key: "followSystemScroll", kind: .bool, help: "scroll in the direction of the Mac's Natural Scrolling setting (on)"),
+    Option(flag: "--hide-pointer", key: "hidePointer", kind: .bool, help: "show the pointer only while the mouse or trackpad is used (on)"),
+    Option(flag: "--edge-swipes", key: "edgeSwipes", kind: .bool, help: "a swipe in from the top edge shows the menu bar, from the Dock's edge the Dock (on)"),
+    Option(flag: "--media-keys", key: "mediaKeys", kind: .bool, help: "the keyboard's brightness and volume keys work on the touch display (on)"),
     Option(flag: "--zoom", key: "zoom", kind: .zoom, help: "pinch as gesture (trackpad zoom), keys (Cmd+/Cmd-) or off"),
     Option(flag: "--zoom-scale", key: "zoomScale", kind: .double, help: "pinch sensitivity (1.0)"),
     Option(flag: "--zoom-key-apps", key: "zoomKeyApps", kind: .list, help: "A,B: apps (window owner names) where pinch sends Cmd+/Cmd-"),
@@ -186,6 +190,7 @@ func loadConfig() -> Config {
         rd("smoothGestures", \.smoothGestures)
     }
     rd("twoFingerTap", \.twoFingerTap); rd("returnPointer", \.returnPointer)
+    rd("hidePointer", \.hidePointer); rd("edgeSwipes", \.edgeSwipes); rd("mediaKeys", \.mediaKeys)
     rd("followSystemScroll", \.followSystemScroll); rd("invertScroll", \.invertScroll); rd("paused", \.paused); rd("keepKeyboard", \.keepKeyboard)
     rd("scrollScale", \.scrollScale); rd("momentum", \.momentum); c.momentum = min(max(c.momentum, 0), 0.999)
     rd("zoomScale", \.zoomScale); rd("titlebar", \.titlebar)

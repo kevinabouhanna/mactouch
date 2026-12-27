@@ -236,6 +236,7 @@ func liftBeforeSettle(travel: Double, clicks n: Int64) -> (tap: Bool, what: Stri
 func holdMayFire(canHold: Bool, clicks: Int64, dragWaiting: Bool) -> Bool { canHold && clicks == 1 && !dragWaiting }
 
 func touchTakesPointer() {   // touch-down
+    revealing = false
     returnSeq += 1   // a touch before the last one's return keeps its home
     let at = CGEvent(source: nil)?.location
     let fromAfar = at.map { !CGDisplayBounds(targetDisplay()).contains($0) } ?? false
@@ -246,7 +247,7 @@ func touchTakesPointer() {   // touch-down
 }
 
 func returnPointer(after delay: Double = returnDelay) {
-    guard pointerHome != nil else { return }
+    guard pointerHome != nil, !revealing else { return }
     returnSeq += 1
     let seq = returnSeq
     DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
@@ -736,7 +737,7 @@ func commit() {
         let asleep = CGDisplayIsAsleep(targetDisplay()) != 0
         declareUserActivity()
         if asleep { mode = .done; log("touch woke the display"); return }   // wake only, like a phone
-        touchTakesPointer()
+        touchTakesPointer(); touchUsed()
     }
     switch n {
     case 0:
@@ -811,6 +812,9 @@ func commit() {
             let moved = dist(p, s) > pressMoveTol(clicks: pressClicks, titlebar: pressInTitlebar)
             if !moved && restingPts.count < 30 { restingPts.append(p) }   // the first quarter second or so is plenty
             if confirmedMove(moved) {
+                if cfg.edgeSwipes, let r = edgeSwipe(from: s, to: p, in: CGDisplayBounds(targetDisplay()), dock: dockSide()) {
+                    reveal(r, from: s); mode = .done; break
+                }
                 switch pressMove(edge: edgeSnap != nil, clicks: pressClicks, titlebar: pressInTitlebar,
                                  oneFingerScroll: cfg.oneFingerScroll, dragApp: inDragApp) {
                 case .resize:   // press on the edge, then keep the finger's offset

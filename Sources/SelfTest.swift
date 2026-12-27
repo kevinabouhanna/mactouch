@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import CoreGraphics
 import Foundation
 
@@ -194,6 +195,27 @@ func runSelfTest() -> Never {
     expect(scrollDirection(follow: true, natural: true, invert: true) == 1, "following the system, natural scrolling on: content follows the finger, whatever the manual setting")
     expect(scrollDirection(follow: true, natural: false, invert: false) == -1, "natural scrolling off: the other way")
     expect(scrollDirection(follow: false, natural: false, invert: false) == 1 && scrollDirection(follow: false, natural: true, invert: true) == -1, "not following: the manual setting decides")
+    // Edge swipes, pointer hiding, and the brightness and volume keys.
+    func swipe(_ a: (Double, Double), _ b: (Double, Double), dock: String = "bottom") -> Reveal? {
+        edgeSwipe(from: CGPoint(x: a.0, y: a.1), to: CGPoint(x: b.0, y: b.1), in: cx158, dock: dock)
+    }
+    expect(swipe((-700, 3), (-698, 20)) == .menuBar && swipe((-700, 895), (-702, 878)) == .dock, "swiping in from the top shows the menu bar, from the bottom the Dock")
+    expect(swipe((-700, 60), (-700, 80)) == nil && swipe((-700, 840), (-700, 820)) == nil, "a swipe that starts further in scrolls")
+    expect(swipe((-700, 895), (-670, 890)) == nil && swipe((-700, 3), (-660, 10)) == nil, "so does one along the edge")
+    expect(swipe((-1438, 400), (-1420, 402), dock: "left") == .dock && swipe((-700, 895), (-702, 878), dock: "left") == nil, "the Dock comes from its own side")
+    expect(pointerShouldHide(idle: 5, touching: false, buttonDown: false) && !pointerShouldHide(idle: 1, touching: false, buttonDown: false)
+           && pointerShouldHide(idle: 0, touching: true, buttonDown: false) && !pointerShouldHide(idle: 5, touching: false, buttonDown: true), "the pointer hides while touching or when the mouse is still, not mid-drag")
+    let up = mediaKey(data1: 0x0A00), released = mediaKey(data1: 7 << 16 | 0x0B00)
+    expect(up?.key == .volumeUp && up?.down == true && released?.key == .mute && released?.down == false && mediaKey(data1: 16 << 16 | 0x0A00) == nil, "volume keys are read, play/pause left alone")
+    expect(stepped(0.5, up: true, fine: false) == 0.5625 && stepped(0.5, up: false, fine: true) == 0.484375 && stepped(1, up: true, fine: false) == 1
+           && stepped(0.0625, up: false, fine: false, lowest: 0.0625) == 0.0625, "keys step by a sixteenth, or a quarter of it, within bounds")
+    var inS: [Float] = [1, -1, 1, -1], outS: [Float] = [9, 9, 9, 9]
+    inS.withUnsafeMutableBytes { a in outS.withUnsafeMutableBytes { b in
+        var i = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(mNumberChannels: 2, mDataByteSize: 16, mData: a.baseAddress))
+        var o = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(mNumberChannels: 2, mDataByteSize: 16, mData: b.baseAddress))
+        scaleAudio(UnsafeMutableAudioBufferListPointer(&i), UnsafeMutableAudioBufferListPointer(&o), from: 0, to: 0.5)
+    } }
+    expect(outS == [0.25, -0.25, 0.5, -0.5], "sound is scaled, easing to the new level: \(outS)")
     expect(through(0, alpha: 0, CGRect(x: -900, y: 220, width: 70, height: 50)), "an invisible window is passed through")
 
     // Momentum: the release speed leaves out the lift-off jump, and a finger that stopped gets none.

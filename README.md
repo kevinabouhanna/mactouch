@@ -148,6 +148,9 @@ and Zoom): [Gestures](docs/HOW-IT-WORKS.md#gestures).
 | Return Pointer After Touch | Put the pointer back where the mouse or trackpad left it, so touch and mouse feel like two pointers (on by default); [details](docs/HOW-IT-WORKS.md#pointer-return) |
 | One-Finger Scroll | iPad-style scrolling. Per screen: with several connected, the item names the screen touched last |
 | Two-Finger Tap Right-Clicks | Two-finger tap as a right click (multi-touch screens only) |
+| Show Pointer Only While Using the Mouse | With a touch screen connected, the pointer is hidden while touching and after 3 s without the mouse or trackpad (on by default) |
+| Swipe In from Edges for Dock and Menu Bar | One finger in from the top edge shows an auto-hidden menu bar, from the Dock's edge the Dock (on by default) |
+| Brightness and Volume Keys | The keyboard's keys dim the touch display's picture, and turn down the sound played through it, on the Mac: for displays that take no commands, such as the ARZOPA A1T. Volume needs macOS 14.2 and the System Audio Recording permission (on by default) |
 | Follow System Scroll Direction | Scroll as the Mac's Natural Scrolling setting says (on by default); a change there counts from the next touch |
 | Invert Scrolling | Reverse both scroll gestures, when they do not follow the system |
 | Accessibility Keyboard ▸ Show Keyboard | Turn the macOS Accessibility Keyboard on or off |
@@ -322,6 +325,7 @@ switches take `=false` to turn them off.
 | `--hold=` | `0.6` | Long-press time in seconds |
 | `--hold-left-button` | off | A long press holds the left button down until the lift, instead of right-clicking |
 | `--scroll-scale=`, `--invert-scroll` | `1.0`, off | Scroll speed and direction |
+| `--hide-pointer`, `--edge-swipes`, `--media-keys` | on | The three menu switches above |
 | `--follow-system-scroll` | on | Take the scroll direction from the Mac's Natural Scrolling setting; `--invert-scroll` counts only when this is off |
 | `--momentum=` | `0.998` | Share of a scroll's speed kept every millisecond after the lift (UIScrollView's normal rate); `0` turns momentum off |
 | `--smooth-gestures` | off | Smooth Scroll and Zoom: scrolls and zooms follow the fingers 8 to 25 ms behind, at a steady rate |

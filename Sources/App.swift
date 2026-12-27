@@ -63,10 +63,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         watchRawDigitizers()
         // A touchscreen's display can arrive after the touchscreen, and the notice can be missed.
         CGDisplayRegisterReconfigurationCallback({ _, flags, _ in
-            if !flags.contains(.beginConfigurationFlag) { DispatchQueue.main.async { refreshDisplays() } }
+            if !flags.contains(.beginConfigurationFlag) { DispatchQueue.main.async { refreshDisplays(); softBrightness.reapply() } }
         }, nil)
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in
-            displaysWoke()
+            displaysWoke(); softBrightness.reapply()
         }
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             let before = devices.values.map { $0.display }
@@ -98,9 +98,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             log("Accessibility missing; enable MacTouch in System Settings > Privacy & Security > Accessibility")
             axTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
                 guard AXIsProcessTrusted() else { return }
-                t.invalidate(); log("Accessibility granted"); startEventTap(); self?.updateIcon()
+                t.invalidate(); log("Accessibility granted"); startEventTap(); startKeyTap(); self?.updateIcon()
             }
-        } else if !probe { startEventTap() }
+        } else if !probe { startEventTap(); startKeyTap() }
+        if !probe {
+            startPointerHiding(); softBrightness.reapply()
+            if #available(macOS 14.2, *) { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { softVolume.watch() } }
+        }
         log("ready; touchscreens: " + (touchDevices().map { "\($0.label) (\($0.role.label))" }.joined(separator: ", ")).ifEmpty("none"))
     }
 
@@ -150,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for line in statusLines { add(menu, line, nil) }
         menu.addItem(.separator())
         add(menu, "Pause Touch", #selector(toggle(_:)), on: cfg.paused, obj: "paused")
+        add(menu, "Show Pointer Only While Using the Mouse", #selector(toggle(_:)), on: cfg.hidePointer, obj: ["hidePointer"])
         add(menu, "Return Pointer After Touch", #selector(toggle(_:)), on: cfg.returnPointer, obj: ["returnPointer"])
         menu.addItem(.separator())
         // Screen settings act on the screen touched last; with several connected, its name says which.
@@ -173,6 +178,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             on: p["smoothGestures"] as? Bool ?? (mp == nil && cfg.smoothGestures), obj: ["smoothGestures", mp as Any])
         choices(menu, "Multi-Finger Swipes" + only, "swipes", cfg.swipes,
                 [("Three or Four Fingers", "3"), ("Four Fingers Only", "4"), ("Off", "off")]).isEnabled = multi
+        add(menu, "Swipe In from Edges for Dock and Menu Bar", #selector(toggle(_:)), on: cfg.edgeSwipes, obj: ["edgeSwipes"])
+        add(menu, "Brightness and Volume Keys", #selector(toggle(_:)), on: cfg.mediaKeys, obj: ["mediaKeys"])
         add(menu, "Resize Windows at Edges", #selector(toggleEdge(_:)), on: cfg.edge > 0)
         menu.addItem(.separator())
         appList(menu, "Drag Apps", "dragApps", cfg.dragApps, "In these apps one finger always drags.")
@@ -321,6 +328,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "smoothGestures": return profile == nil ? cfg.smoothGestures : false
         case "twoFingerTap": return cfg.twoFingerTap
         case "returnPointer": return cfg.returnPointer
+        case "hidePointer": return cfg.hidePointer
+        case "edgeSwipes": return cfg.edgeSwipes
+        case "mediaKeys": return cfg.mediaKeys
         case "followSystemScroll": return cfg.followSystemScroll
         case "invertScroll": return cfg.invertScroll
         case "keepKeyboard": return cfg.keepKeyboard
@@ -338,6 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if key == "paused" { endGesture() }
         if key == "keyboardFollowsTouch" { defaults.removeObject(forKey: keyboardOffForNoTouchscreen) }
         setSetting(key, !value(key, id), profile: id)
+        if key == "mediaKeys", #available(macOS 14.2, *) { softVolume.update() }
         if key == "paused" { updateSeizes() }   // paused screens go back to macOS
         updateIcon()
     }
