@@ -134,16 +134,17 @@ func toScreen(_ f: CGPoint) -> CGPoint {
 
 // Windows a touch never lands on: invisible ones; layers that cover the whole display (the Dock,
 // Notification Center and the Accessibility Keyboard all keep transparent full-screen ones, above the
-// normal window level: an app's own window that fills the display is at level 0, and is touched); and the
+// normal window level: an app's own window that fills the display is at level 0, and is touched, and so is
+// Home Control's touch layout, over the menu bar and the Dock, but not its glow, one level up); and the
 // pointer itself. WindowServer lists the pointer as a 23 x 22 pt "Cursor" window at times, notably
 // just after it moved to another display. MacTouch moves it to the finger before it looks, so the
 // pointer was found instead of the title bar under it ("down in Window Server" in logs). It is known
 // by its name too, in case it is listed at another level.
-let cursorLevel = Int(CGWindowLevelForKey(.cursorWindow))
+let cursorLevel = Int(CGWindowLevelForKey(.cursorWindow)), statusLevel = Int(CGWindowLevelForKey(.statusWindow))
 func passesThrough(_ w: [String: Any], frame r: CGRect, display: CGRect) -> Bool {
     let cursor = w[kCGWindowOwnerName as String] as? String == "Window Server" && w[kCGWindowName as String] as? String == "Cursor"
-    let layer = w[kCGWindowLayer as String] as? Int ?? 0
-    return (w[kCGWindowAlpha as String] as? Double ?? 1) == 0 || layer != 0 && r.contains(display) || layer >= cursorLevel || cursor
+    let layer = w[kCGWindowLayer as String] as? Int ?? 0, touched = layer == statusLevel && w[kCGWindowOwnerName as String] as? String == "Home Control"
+    return (w[kCGWindowAlpha as String] as? Double ?? 1) == 0 || layer != 0 && !touched && r.contains(display) || layer >= cursorLevel || cursor
 }
 
 // The on-screen windows a touch can land on, front to back.

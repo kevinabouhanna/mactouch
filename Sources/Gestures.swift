@@ -391,6 +391,7 @@ func scroll(_ dx: Double, _ dy: Double, _ phase: ScrollPhase = .none, momentum: 
 func beginScroll(at t: Double = now()) {
     scrollDir = scrollDirection(follow: cfg.followSystemScroll, natural: systemNaturalScroll(), invert: cfg.invertScroll)
     scroll(0, 0, .began); scrollPhaseOpen = true
+    if recordedEvents == nil { noteScrolled() }
     scrollPath.begin(at: t, smooth: cfg.smoothGestures, interval: activeDevice?.reportTimes.interval)
 }
 func endScroll() {   // at once: the gesture turned into something else, or was cut short
@@ -604,6 +605,7 @@ func startMomentum() {
     RunLoop.main.add(timer, forMode: .common)
     momentum = (CGPoint(x: v0.x * cap, y: v0.y * cap), now(), timer)
     scroll(0, 0, momentum: .begin)
+    watchGlide()
     log("momentum at \(Int(speed * cap)) pt/s")
 }
 
@@ -620,6 +622,7 @@ func momentumTick() {
 @discardableResult
 func stopMomentum() -> Bool {
     guard let m = momentum else { return false }
+    caughtSpeed = hypot(m.v.x, m.v.y)
     m.timer.invalidate(); momentum = nil
     scroll(0, 0, momentum: .end)
     return true
@@ -728,6 +731,87 @@ func confirmedTwoFingerKind(spread dd: Double, centre dc: Double, zoom: Bool) ->
 /// bounded anyway: a step can never shrink by the whole size.
 func zoomAnchor(touchDown: Double, now d: Double) -> Double { max(touchDown, d / 2) }
 
+// Momentum runs on for up to 2 s, the last part too slow to see, and also past the end of a list or where
+// there was nothing to scroll. A tap on a button beside the list, or once all looks still, is meant for
+// the button: only one on what is still moving just stops it. What moves is told by Accessibility, read in
+// the background so a busy app never holds a touch up: the elements under the scroll, innermost first,
+// as it starts, then their places every glideStep of its momentum.
+let stillSpeed = 60.0   // points per second: half a point a frame
+let glideStep = 0.1
+enum Glide: Equatable { case unknown, unseen, moving, still }   // unseen: nothing has moved since the scroll began
+var caughtSpeed = 0.0, glide = Glide.unknown, glideSeq = 0
+var glideChain: [(element: AXUIElement, at: CGPoint)] = [], glideTop: AXUIElement?   // glideTop: the outermost that moved last
+
+func axOrigin(_ e: AXUIElement) -> CGPoint? {
+    var o = CGPoint.zero
+    guard let p = axAttr(e, kAXPositionAttribute), CFGetTypeID(p) == AXValueGetTypeID(), AXValueGetValue(p as! AXValue, .cgPoint, &o) else { return nil }
+    return o
+}
+/// The element at p and those around it, out to its window; nil when that isn't reached in time.
+func axChain(at p: CGPoint, within seconds: Double) -> [AXUIElement]? {
+    let end = now() + seconds
+    var chain: [AXUIElement] = [], next = element(at: p)
+    while let e = next, chain.count < 60, now() < end {
+        if axString(e, kAXRoleAttribute) == kAXWindowRole { return chain }
+        chain.append(e); next = axElement(axAttr(e, kAXParentAttribute))
+    }
+    return nil
+}
+/// As a scroll begins.
+func noteScrolled() {
+    glideSeq += 1; glide = .unknown; glideChain = []; glideTop = nil
+    guard AXIsProcessTrusted(), let p = CGEvent(source: nil)?.location else { return }
+    let seq = glideSeq
+    DispatchQueue.global(qos: .userInitiated).async {
+        guard let chain = axChain(at: p, within: 1) else { return }
+        let placed = chain.compactMap { e in axOrigin(e).map { (element: e, at: $0) } }
+        guard !placed.isEmpty, placed.count == chain.count else { return }
+        DispatchQueue.main.async { if seq == glideSeq { glideChain = placed } }
+    }
+}
+/// The outermost element that moved between two looks, innermost first; nil when none did.
+func outermostMoved(_ was: [CGPoint], _ now: [CGPoint]) -> Int? { zip(was, now).enumerated().filter { dist($1.0, $1.1) >= 1 }.last?.offset }
+func glideAfter(_ g: Glide, moved: Bool) -> Glide { moved ? .moving : g == .unknown || g == .unseen ? .unseen : .still }
+
+/// While its momentum runs: looks again at what moved since the last look.
+func watchGlide() {
+    let seq = glideSeq, chain = glideChain
+    guard momentum != nil else { return }
+    let again = { DispatchQueue.main.asyncAfter(deadline: .now() + glideStep) { if seq == glideSeq { watchGlide() } } }
+    guard !chain.isEmpty else { again(); return }
+    DispatchQueue.global(qos: .userInitiated).async {
+        var places: [CGPoint] = []
+        for c in chain { guard let o = axOrigin(c.element) else { break }; places.append(o) }
+        DispatchQueue.main.async {
+            guard seq == glideSeq, momentum != nil else { return }   // caught meanwhile: what the last look saw stands
+            guard places.count == chain.count else { glide = .unknown; glideChain = []; return }
+            let top = outermostMoved(chain.map(\.at), places)
+            glide = glideAfter(glide, moved: top != nil)
+            if let top { glideTop = chain[top].element }
+            glideChain = zip(chain, places).map { ($0.element, $1) }
+            again()
+        }
+    }
+}
+
+/// `onIt`: whether the tap is on what moves, nil if that can't be told. Where nothing was seen to move, an
+/// app may have drawn it moving itself (a map); Home Control never does.
+func tapOnlyStops(speed: Double, glide: Glide, onIt: Bool?, app: String) -> Bool {
+    guard speed >= stillSpeed else { return false }
+    switch glide {
+    case .unknown: return true
+    case .unseen: return app != "Home Control"
+    case .still: return false
+    case .moving: return onIt ?? true
+    }
+}
+func tapOnlyStops(_ p: CGPoint) -> Bool {
+    let speed = caughtSpeed * cfg.scrollScale
+    guard speed >= stillSpeed, glide == .moving, let top = glideTop else { return tapOnlyStops(speed: speed, glide: glide, onIt: nil, app: pressApp) }
+    let under = axChain(at: p, within: 0.1)
+    return tapOnlyStops(speed: speed, glide: glide, onIt: under.map { $0.contains { CFEqual($0, top) } }, app: pressApp)
+}
+
 /// A touch-down cannot wait for a lifted gesture to catch up: that ends now. Then the touch stops any
 /// momentum scroll; returns whether it stopped one.
 func touchStopsScrolls() -> Bool {
@@ -770,7 +854,7 @@ func commit() {
     }
     if cfg.paused { mode = .idle; return }
     if n > 0 && lastN == 0 {   // touch-down
-        caughtMomentum = touchStopsScrolls()   // a tap that stops a scroll does nothing else, as on iOS
+        caughtMomentum = touchStopsScrolls()   // a tap that stops a scroll does nothing else, as on iOS (tapOnlyStops)
         let asleep = CGDisplayIsAsleep(targetDisplay()) != 0
         declareUserActivity()
         if asleep { mode = .done; log("touch woke the display"); return }   // wake only, like a phone
@@ -788,8 +872,11 @@ func commit() {
             // An unconfirmed move far beyond the lift-off jump is a quick flick: better no click than one
             // where it started.
             if unconfirmedMove && dist(lastPt, s) > 3 * moveTol { log("flick too short to scroll or drag") }
-            else if caughtMomentum { log("tap stopped the scroll") }
-            else { tap(median(restingPts)) }
+            else if caughtMomentum, tapOnlyStops(median(restingPts)) { log("tap stopped the scroll (\(glide), \(Int(caughtSpeed)) pt/s)") }
+            else {
+                if caughtMomentum { log("tap clicks after a scroll (\(glide), \(Int(caughtSpeed)) pt/s)") }
+                tap(median(restingPts))
+            }
         case .held(let s): rightClick(s, "long press")
         case .dragging:
             post(.leftMouseUp, shifted(lastPt), clickState: dragClicks); log("drag end at \(Int(lastPt.x)),\(Int(lastPt.y))")
