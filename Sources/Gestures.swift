@@ -288,6 +288,8 @@ func returnPointer(after delay: Double = returnDelay) {
     DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
         guard seq == returnSeq, let home = pointerHome else { return }
         pointerHome = nil
+        // Shown again once it has arrived on a display that isn't a touch screen, never on the way.
+        for s in [0.02, 0.06, 0.15] { DispatchQueue.main.asyncAfter(deadline: .now() + s) { updatePointer() } }
         if let at = CGEvent(source: nil)?.location, dist(at, home) < 1 { return }
         post(.mouseMoved, home); log("pointer back to \(Int(home.x)),\(Int(home.y))")
     }

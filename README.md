@@ -149,7 +149,7 @@ and Zoom): [Gestures](docs/HOW-IT-WORKS.md#gestures).
 | Return Pointer After Touch | Put the pointer back where the mouse or trackpad left it, so touch and mouse feel like two pointers (on by default); [details](docs/HOW-IT-WORKS.md#pointer-return) |
 | One-Finger Scroll | iPad-style scrolling. Per screen: with several connected, the item names the screen touched last |
 | Two-Finger Tap Right-Clicks | Two-finger tap as a right click (multi-touch screens only) |
-| Show Pointer Only While Using the Mouse | With a touch screen connected, the pointer is hidden while touching and after 3 s without the mouse or trackpad (on by default) |
+| Show Pointer Only While Using the Mouse | On the touch screen, the pointer is hidden while touching and after 3 s without the mouse or trackpad; on your other displays it stays (on by default) |
 | Swipe In from Edges for Dock and Menu Bar | One finger in from the top edge shows an auto-hidden menu bar, from the Dock's edge the Dock (on by default) |
 | Brightness and Volume Keys | The keyboard's keys dim the touch display's picture, and turn down the sound played through it, on the Mac: for displays that take no commands, such as the ARZOPA A1T. Volume needs macOS 14.2 and the System Audio Recording permission (on by default) |
 | Follow System Scroll Direction | Scroll as the Mac's Natural Scrolling setting says (on by default); a change there counts from the next touch |
