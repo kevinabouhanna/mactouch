@@ -180,13 +180,18 @@ func runSelfTest() -> Never {
     expect(moves(1) == .drag && moves(1, scroll: true) == .scroll, "a first touch that moves drags, or with one-finger scroll scrolls")
     expect(moves(2, edge: true) == .resize, "at a window edge a move resizes, after a tap too")
     // With one-finger scroll, sideways on something that slides drags it; up or down, or elsewhere, scrolls.
-    expect(slidesSideways(role: "AXSlider", classes: []) && slidesSideways(role: "AXCheckBox", classes: ["tile-toggle"])
-           && !slidesSideways(role: "AXCheckBox", classes: ["other"]) && !slidesSideways(role: nil, classes: []),
-           "sliders and Home Control's light tiles slide; other controls don't")
-    let realSlidesAt = slidesAt
-    func swipe(_ dx: Double, _ dy: Double, slides: Bool, held: Bool = false) -> [PostedEvent] {
+    func kind(_ role: String, _ classes: [String] = [], _ name: String = "") -> Slide { slide([(role, classes, name)]) }
+    expect(kind("AXSlider") == .sideways && slide([("AXValueIndicator", [], ""), ("AXSlider", ["slider"], "Volume")]) == .sideways
+           && kind("AXSplitter", ["side-resize"]) == .sideways && kind("AXCheckBox", ["tile-toggle"]) == .sideways,
+           "sliders, their knobs, pane dividers and Home Control's light tiles slide sideways")
+    expect(kind("AXCheckBox", ["mp-hit"], "Lamp 2: on, 40%") == .sideways && kind("AXCheckBox", ["mp-hit"], "Living Room: 2 of 2 on") == .none,
+           "in its menu bar panel a light that is on slides, a room doesn't")
+    expect(kind("AXButton", ["cell-resize"]) == .anyWay && kind("AXGroup", ["mb-grid"]) == .anyWay && kind("AXCheckBox", ["other"]) == .none
+           && slide([]) == .none, "resize corners drag any way; other controls don't slide")
+    let realSlideAt = slideAt
+    func swipe(_ dx: Double, _ dy: Double, slides: Slide, held: Bool = false) -> [PostedEvent] {
         func finger(_ x: Double, _ y: Double) { slots = [1: Slot(tip: true, x: Axis(v: x), y: Axis(v: y))] }
-        slidesAt = { _ in slides }
+        slideAt = { _ in slides }; pressApp = "Home Control"
         cfg.oneFingerScroll = true; cfg.edgeSwipes = false; cfg.returnPointer = false
         finger(0.5, 0.5)
         let start = toScreen(frac(slots[1]!))
@@ -194,18 +199,20 @@ func runSelfTest() -> Never {
         pointerArrivedAt = nil; settleWait = nil; unconfirmedMove = false; restingPts = [start]; pressSeq += 1
         mode = held ? .held(start) : .pending(start, pressSeq); lastN = 1; lastPt = start
         silently { for i in 1...3 { finger(0.5 + dx * Double(i), 0.5 + dy * Double(i)); commit() } }
-        defer { silently { endGesture() }; recordedEvents = nil; slots = [:]; lastN = 0; lastTapTime = 0; slidesAt = realSlidesAt; cfg = Config() }
+        defer { silently { endGesture() }; recordedEvents = nil; slots = [:]; lastN = 0; lastTapTime = 0; slideAt = realSlideAt; pressApp = ""; cfg = Config() }
         return recordedEvents ?? []
     }
     func drags(_ e: [PostedEvent]) -> Bool { e.contains(.mouse(.leftMouseDown)) && e.contains(.mouse(.leftMouseDragged)) }
     func scrolls(_ e: [PostedEvent]) -> Bool { e.contains { if case .scroll = $0 { return true }; return false } }
     for dx in [0.05, -0.05] {
-        let e = swipe(dx, 0, slides: true)
+        let e = swipe(dx, 0, slides: .sideways)
         expect(drags(e) && !scrolls(e), "sideways on a light's tile slides it: \(e)")
     }
-    let down = swipe(0, 0.05, slides: true), elsewhere = swipe(0.05, 0, slides: false), afterHold = swipe(0.05, 0, slides: true, held: true)
+    let down = swipe(0, 0.05, slides: .sideways), elsewhere = swipe(0.05, 0, slides: .none), afterHold = swipe(0.05, 0, slides: .sideways, held: true)
     expect(scrolls(down) && !drags(down), "up or down on a light's tile still scrolls: \(down)")
     expect(scrolls(elsewhere) && !drags(elsewhere), "sideways elsewhere still scrolls: \(elsewhere)")
+    let corner = swipe(0, 0.05, slides: .anyWay)
+    expect(drags(corner) && !scrolls(corner), "down on a resize corner drags it: \(corner)")
     expect(drags(afterHold) && !scrolls(afterHold), "held, then sideways, slides it: \(afterHold)")
     // The pointer is not a window to land on: MacTouch moves it to the finger before it looks.
     let cx158 = CGRect(x: -1440, y: 0, width: 1440, height: 900), cursor = CGRect(x: -560, y: 236, width: 23, height: 22)

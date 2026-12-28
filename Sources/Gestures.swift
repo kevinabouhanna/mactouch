@@ -72,23 +72,41 @@ func pressMove(edge: Bool, clicks: Int64, titlebar: Bool, oneFingerScroll: Bool,
     if clicks > 1 && !titlebar { return .select }
     return oneFingerScroll && !dragApp ? .scroll : .drag
 }
-// With one-finger scroll, a sideways move that starts on something that slides sideways drags it: a
-// slider, or a light's tile in Home Control, which dims by sliding (its web view gives the tile's
-// class; to Accessibility it is a check box). Up or down still scrolls. Only asked once a touch has
-// moved sideways or been held, so a tap or a scroll never waits for it.
-let slidingClasses: Set<String> = ["tile-toggle"]
-func slidesSideways(role: String?, classes: [String]) -> Bool { role == "AXSlider" || !slidingClasses.isDisjoint(with: classes) }
-var slidesAt: (CGPoint) -> Bool = { p in   // the self-test puts its own here
-    guard AXIsProcessTrusted() else { return false }
-    axTimeout(0.15); defer { axTimeout(axTouchTimeout) }   // a web view's first answer took 38 ms
-    guard let e = element(at: p) else { return false }
-    func value(_ name: String) -> AnyObject? {
-        var v: AnyObject?
-        return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v : nil
+// With one-finger scroll, a move that starts on something made to be dragged drags it instead:
+// sideways on a slider, on the bar between two panes, or on a light's tile in Home Control, which dims
+// by sliding (up or down still scrolls there); any way on its resize corners and menu bar layout.
+// Its web view gives the classes; to Accessibility a tile is a check box. Only asked once a touch has
+// moved or been held, so a tap never waits for it, and for an up or down move only in Home Control, so
+// a scroll elsewhere never does.
+enum Slide { case none, sideways, anyWay }
+let sidewaysRoles: Set<String> = ["AXSlider", "AXSplitter"]
+let sidewaysClasses: Set<String> = ["tile-toggle"], anyWayClasses: Set<String> = ["cell-resize", "mb-grid"]   // the layout's corners show only as the grid
+/// From the element under the finger outwards: on a slider's knob that is the knob, then the slider.
+/// In Home Control's menu bar panel only a light that is on, which shows its level, slides: a slide on
+/// another tile there would end as a click on it.
+func slide(_ chain: [(role: String, classes: [String], name: String)]) -> Slide {
+    for e in chain {
+        if !anyWayClasses.isDisjoint(with: e.classes) { return .anyWay }
+        if sidewaysRoles.contains(e.role) || !sidewaysClasses.isDisjoint(with: e.classes)
+            || (e.classes.contains("mp-hit") && e.name.hasSuffix("%")) { return .sideways }
     }
-    return slidesSideways(role: value(kAXRoleAttribute) as? String, classes: value("AXDOMClassList") as? [String] ?? [])
+    return .none
 }
-func slideDrag(from s: CGPoint, to p: CGPoint) -> Bool { abs(p.x - s.x) > abs(p.y - s.y) && slidesAt(s) }
+var slideAt: (CGPoint) -> Slide = { p in   // the self-test puts its own here
+    guard AXIsProcessTrusted() else { return .none }
+    axTimeout(0.15); defer { axTimeout(axTouchTimeout) }   // a web view's first answer took 38 ms
+    var chain: [(role: String, classes: [String], name: String)] = [], next = element(at: p)
+    while let e = next, chain.count < 4 {
+        chain.append((axString(e, kAXRoleAttribute), axAttr(e, "AXDOMClassList") as? [String] ?? [], axString(e, kAXDescriptionAttribute)))
+        next = axElement(axAttr(e, kAXParentAttribute))
+    }
+    return slide(chain)
+}
+var pressApp = ""   // the app under this touch
+func slideDrag(from s: CGPoint, to p: CGPoint) -> Bool {
+    if abs(p.x - s.x) > abs(p.y - s.y) { return slideAt(s) != .none }
+    return pressApp == "Home Control" && slideAt(s) == .anyWay
+}
 var slots: [Int: Slot] = [:]   // keyed by contact collection cookie (contactRejection, Touchscreens.swift)
 var mode = Mode.idle, dirty = false, pressSeq = 0, lastN = 0
 var lastPt = CGPoint.zero, twoStart = CGPoint.zero
@@ -794,6 +812,7 @@ func commit() {
             dragOffset = .zero; restingPts = [p]; unconfirmedMove = false
             edgeSnap = edgeGrab(p)
             let win = windowAt(p), app = win?.owner ?? ""
+            pressApp = app
             let onTitlebar = win.map { $0.layer == 0 && !fillsDisplay($0.frame) && p.y - $0.frame.minY < cfg.titlebar } ?? false
             let onDesktop = win == nil   // nothing to scroll there: select and move icons instead
             inDragApp = cfg.dragApps.contains(app) || onTitlebar || edgeSnap != nil || onDesktop
@@ -821,7 +840,7 @@ func commit() {
                     DispatchQueue.main.asyncAfter(deadline: .now() + heldRightClickSecs) {
                         guard case .held(let h) = mode, pressSeq == seq else { return }
                         // On something that slides, the finger may still be about to: the lift right-clicks.
-                        if slidesAt(h) { log("still held on something that slides: move to slide, lift to right-click"); return }
+                        if slideAt(h) != .none { log("still held on something that slides: move to slide, lift to right-click"); return }
                         holdRing.hide(); rightClick(h, "long press"); mode = .done
                     }
                 case .rightClick: rightClick(s, "long press"); mode = .done

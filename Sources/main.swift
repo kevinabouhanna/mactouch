@@ -37,7 +37,7 @@ if let (id, n) = captureTarget(Array(args)) {
     runCapture(id, interface: n, seconds: secs)
 }
 var overrides: [String: Any] = [:]
-for a in args where !actionFlags.contains(a) {
+for a in args where !actionFlags.contains(a) && !a.hasPrefix("--touch=") {
     let parts = a.split(separator: "=", maxSplits: 1).map(String.init)
     guard parts[0] != "--seconds", let o = options.first(where: { $0.flag == parts[0] }) else { fail("unknown option \(a); see MacTouch --help") }
     guard let v = parse(parts.count > 1 ? parts[1] : "", o.kind) else { fail("invalid value in \(a)") }
@@ -54,6 +54,8 @@ var cfg = loadConfig()
 watchDisplayChanges()
 configureMatching()
 if checkOnly { printCheck() }
+
+if let t = args.first(where: { $0.hasPrefix("--touch=") }) { runTouch(String(t.dropFirst("--touch=".count))) }
 
 logToFileIfDetached()
 ensureSingleInstance()
