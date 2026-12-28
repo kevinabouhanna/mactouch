@@ -223,6 +223,23 @@ func runSelfTest() -> Never {
     expect(through(2147483630, cursor), "the Cursor window under the finger is passed through")
     expect(through(0, cursor, owner: "Window Server", name: "Cursor"), "and known by its name at any level")
     expect(!through(0, cursor, name: "Cursor"), "an app's own window called Cursor is not")
+    expect(!through(25, cx158, owner: "Home Control") && through(25, cx158, owner: "Dock"), "Home Control's touch layout over the whole display is touched, the Dock's layer is not")
+    // A tap while a scroll's momentum still runs: on what moves it only stops it, elsewhere it clicks.
+    do {
+        let row = CGRect(x: 0, y: 300, width: 400, height: 40), list = CGRect(x: 0, y: 100, width: 400, height: 2000)
+        let box = CGRect(x: 0, y: 100, width: 400, height: 500), page = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let up = { (r: CGRect) in r.offsetBy(dx: 0, dy: -80) }
+        let moved = scrolledArea(was: [row, list, box, page], now: [up(row), up(list), box, page])
+        expect(moved.known && moved.area == box, "what scrolled lies in the box around the outermost thing that moved")
+        let inList = CGPoint(x: 50, y: 200), back = CGPoint(x: 1000, y: 40)
+        expect(tapOnlyStops(inList, speed: 400, known: moved.known, area: moved.area) && !tapOnlyStops(back, speed: 400, known: moved.known, area: moved.area),
+               "a tap on the moving list stops it, one on Back beside it clicks")
+        expect(!tapOnlyStops(inList, speed: 30, known: true, area: box), "once the list looks still a tap on it clicks")
+        let still = scrolledArea(was: [row, box, page], now: [row, box, page])
+        expect(still.known && !tapOnlyStops(inList, speed: 400, known: still.known, area: still.area), "where nothing scrolled a tap clicks")
+        let gone = scrolledArea(was: [row, box], now: [nil, box])
+        expect(!gone.known && tapOnlyStops(back, speed: 400, known: gone.known, area: gone.area) && !scrolledArea(was: [], now: []).known, "when it can't be told, a tap only stops the scroll")
+    }
     expect(!through(0, CGRect(x: -900, y: 220, width: 700, height: 500)), "a normal window is not")
     expect(!through(101, CGRect(x: -1440, y: 30, width: 280, height: 300)), "nor a menu")
     expect(through(20, cx158), "a layer over the whole display is passed through")

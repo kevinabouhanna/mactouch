@@ -210,7 +210,7 @@ started, as on a trackpad, so it and its momentum stay with that window after th
 back.
 
 Lifted while scrolling, the scroll keeps going and slows down, as on iOS; a touch stops it without
-clicking. By default it keeps 99.8% of its speed every millisecond (UIScrollView's normal rate);
+clicking. A tap clicks at once if it isn't on what is still scrolling, or once that looks still. By default it keeps 99.8% of its speed every millisecond (UIScrollView's normal rate);
 **Scroll Momentum ▸ Shorter** keeps 99.5%.
 
 ### Pinch

@@ -391,6 +391,7 @@ func scroll(_ dx: Double, _ dy: Double, _ phase: ScrollPhase = .none, momentum: 
 func beginScroll(at t: Double = now()) {
     scrollDir = scrollDirection(follow: cfg.followSystemScroll, natural: systemNaturalScroll(), invert: cfg.invertScroll)
     scroll(0, 0, .began); scrollPhaseOpen = true
+    if recordedEvents == nil { noteScrolled() }
     scrollPath.begin(at: t, smooth: cfg.smoothGestures, interval: activeDevice?.reportTimes.interval)
 }
 func endScroll() {   // at once: the gesture turned into something else, or was cut short
@@ -620,6 +621,7 @@ func momentumTick() {
 @discardableResult
 func stopMomentum() -> Bool {
     guard let m = momentum else { return false }
+    caughtSpeed = hypot(m.v.x, m.v.y)
     m.timer.invalidate(); momentum = nil
     scroll(0, 0, momentum: .end)
     return true
@@ -728,6 +730,41 @@ func confirmedTwoFingerKind(spread dd: Double, centre dc: Double, zoom: Bool) ->
 /// bounded anyway: a step can never shrink by the whole size.
 func zoomAnchor(touchDown: Double, now d: Double) -> Double { max(touchDown, d / 2) }
 
+// Momentum runs on for up to 2 s, the last part too slow to see, and also where there was nothing to
+// scroll. A tap on a button beside the scrolled list, or once all looks still, is meant for the button:
+// only one on what is still moving just stops it. What moved is told by Accessibility: the elements
+// under the scroll, innermost first, are noted as it starts and looked at again as the tap lifts.
+let stillSpeed = 60.0   // points per second: half a point a frame
+var caughtSpeed = 0.0, scrolledChain: [(element: AXUIElement, frame: CGRect)] = [], scrollSeq = 0
+
+func noteScrolled() {
+    scrollSeq += 1; scrolledChain = []
+    guard AXIsProcessTrusted(), let p = CGEvent(source: nil)?.location else { return }
+    let seq = scrollSeq
+    DispatchQueue.global(qos: .userInitiated).async {   // a busy app never holds the scroll up
+        var chain: [(element: AXUIElement, frame: CGRect)] = [], next = element(at: p)
+        while let e = next, chain.count < 24, let f = axFrame(e) {
+            chain.append((e, f)); next = axElement(axAttr(e, kAXParentAttribute))
+        }
+        DispatchQueue.main.async { if seq == scrollSeq { scrolledChain = chain } }
+    }
+}
+
+/// Where things scrolled: around the outermost element that moved. `known` is false when it can't be told.
+func scrolledArea(was: [CGRect], now: [CGRect?]) -> (known: Bool, area: CGRect?) {
+    guard !was.isEmpty, was.count == now.count, !now.contains(where: { $0 == nil }) else { return (false, nil) }
+    guard let last = was.indices.last(where: { dist(was[$0].origin, now[$0]!.origin) >= 1 }) else { return (true, nil) }
+    return last + 1 < now.count ? (true, now[last + 1]) : (false, nil)
+}
+func tapOnlyStops(_ p: CGPoint, speed: Double, known: Bool, area: CGRect?) -> Bool {
+    speed >= stillSpeed && (!known || area?.contains(p) ?? false)
+}
+func tapOnlyStops(_ p: CGPoint) -> Bool {
+    guard caughtSpeed >= stillSpeed else { return false }
+    let seen = scrolledArea(was: scrolledChain.map(\.frame), now: scrolledChain.map { axFrame($0.element) })
+    return tapOnlyStops(p, speed: caughtSpeed, known: seen.known, area: seen.area)
+}
+
 /// A touch-down cannot wait for a lifted gesture to catch up: that ends now. Then the touch stops any
 /// momentum scroll; returns whether it stopped one.
 func touchStopsScrolls() -> Bool {
@@ -770,7 +807,7 @@ func commit() {
     }
     if cfg.paused { mode = .idle; return }
     if n > 0 && lastN == 0 {   // touch-down
-        caughtMomentum = touchStopsScrolls()   // a tap that stops a scroll does nothing else, as on iOS
+        caughtMomentum = touchStopsScrolls()   // a tap that stops a scroll does nothing else, as on iOS (tapOnlyStops)
         let asleep = CGDisplayIsAsleep(targetDisplay()) != 0
         declareUserActivity()
         if asleep { mode = .done; log("touch woke the display"); return }   // wake only, like a phone
@@ -788,8 +825,11 @@ func commit() {
             // An unconfirmed move far beyond the lift-off jump is a quick flick: better no click than one
             // where it started.
             if unconfirmedMove && dist(lastPt, s) > 3 * moveTol { log("flick too short to scroll or drag") }
-            else if caughtMomentum { log("tap stopped the scroll") }
-            else { tap(median(restingPts)) }
+            else if caughtMomentum, tapOnlyStops(median(restingPts)) { log("tap stopped the scroll") }
+            else {
+                if caughtMomentum { log("tap clicks: nothing was still scrolling under it") }
+                tap(median(restingPts))
+            }
         case .held(let s): rightClick(s, "long press")
         case .dragging:
             post(.leftMouseUp, shifted(lastPt), clickState: dragClicks); log("drag end at \(Int(lastPt.x)),\(Int(lastPt.y))")
