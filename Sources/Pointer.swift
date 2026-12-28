@@ -2,8 +2,9 @@ import AppKit
 
 // MARK: showing the pointer only while the mouse is used
 
-/// With a touch screen connected, the pointer is hidden while touching and once the mouse or trackpad
-/// has been still for a few seconds; moving, clicking or scrolling with it shows the pointer at once.
+/// On a touch screen the pointer is hidden while touching and once the mouse or trackpad has been still
+/// for a few seconds; moving, clicking or scrolling with it shows the pointer at once. macOS hides it on
+/// every display or none, so it is hidden only while it is on a touch screen: on any other it stays.
 /// WindowServer counts hides per process, and shows the pointer again when the process ends.
 let pointerIdleSecs = 3.0
 var pointerHides = 0            // hides not yet balanced by a show
@@ -36,8 +37,20 @@ func showPointer() {
     while pointerHides > 0 { CGDisplayShowCursor(CGMainDisplayID()); pointerHides -= 1 }
 }
 
-/// Whether the pointer stays hidden, or is to be hidden now.
-func pointerShouldHide(idle: Double, touching: Bool, buttonDown: Bool) -> Bool { touching || !buttonDown && idle > pointerIdleSecs }
+/// Whether the pointer stays hidden, or is to be hidden now. A touch brings it to the touch screen.
+func pointerShouldHide(idle: Double, touching: Bool, buttonDown: Bool, onTouchScreen: Bool) -> Bool {
+    touching || onTouchScreen && !buttonDown && idle > pointerIdleSecs
+}
+func pointerOnTouchScreen(_ at: CGPoint?, screens: [CGRect]) -> Bool { at.map { p in screens.contains { $0.contains(p) } } ?? false }
+
+/// Hides or shows it for where it is now (`at`, when it was just sent there).
+func updatePointer(at: CGPoint? = nil) {
+    guard cfg.hidePointer, touchDisplay() != nil else { showPointer(); return }
+    let down = [CGMouseButton.left, .right].contains { CGEventSource.buttonState(.hidSystemState, button: $0) }
+    let here = pointerOnTouchScreen(at ?? CGEvent(source: nil)?.location, screens: touchDevices().compactMap(\.display).map(CGDisplayBounds))
+    if pointerShouldHide(idle: now() - lastHandActivity, touching: lastN > 0, buttonDown: down, onTouchScreen: here) { hidePointer() }
+    else if !here { showPointer() }
+}
 
 func handUsed() {   // the mouse or trackpad moved, clicked or scrolled
     lastHandActivity = now(); lastInputWasTouch = false
@@ -49,11 +62,7 @@ func touchUsed() {
 }
 
 func startPointerHiding() {
-    Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-        guard cfg.hidePointer, touchDisplay() != nil else { showPointer(); return }
-        let down = [CGMouseButton.left, .right].contains { CGEventSource.buttonState(.hidSystemState, button: $0) }
-        if pointerShouldHide(idle: now() - lastHandActivity, touching: lastN > 0, buttonDown: down) { hidePointer() }
-    }.tolerance = 0.3
+    Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in updatePointer() }.tolerance = 0.3
 }
 
 // MARK: edge swipes: the auto-hidden Dock and menu bar

@@ -238,8 +238,13 @@ func runSelfTest() -> Never {
     expect(swipe((-700, 60), (-700, 80)) == nil && swipe((-700, 840), (-700, 820)) == nil, "a swipe that starts further in scrolls")
     expect(swipe((-700, 895), (-670, 890)) == nil && swipe((-700, 3), (-660, 10)) == nil, "so does one along the edge")
     expect(swipe((-1438, 400), (-1420, 402), dock: "left") == .dock && swipe((-700, 895), (-702, 878), dock: "left") == nil, "the Dock comes from its own side")
-    expect(pointerShouldHide(idle: 5, touching: false, buttonDown: false) && !pointerShouldHide(idle: 1, touching: false, buttonDown: false)
-           && pointerShouldHide(idle: 0, touching: true, buttonDown: false) && !pointerShouldHide(idle: 5, touching: false, buttonDown: true), "the pointer hides while touching or when the mouse is still, not mid-drag")
+    func hides(_ idle: Double, touching: Bool = false, down: Bool = false, here: Bool = true) -> Bool {
+        pointerShouldHide(idle: idle, touching: touching, buttonDown: down, onTouchScreen: here)
+    }
+    expect(hides(5) && !hides(1) && hides(0, touching: true) && !hides(5, down: true), "the pointer hides while touching or when the mouse is still, not mid-drag")
+    expect(!hides(5, here: false) && !hides(.infinity, here: false), "on a display that isn't a touch screen it stays, also after a touch sent it back there")
+    expect(pointerOnTouchScreen(CGPoint(x: -700, y: 400), screens: [cx158]) && !pointerOnTouchScreen(CGPoint(x: 10, y: 400), screens: [cx158])
+           && !pointerOnTouchScreen(CGPoint(x: 10, y: 400), screens: []) && !pointerOnTouchScreen(nil, screens: [cx158]), "the display the pointer is on is told by its place")
     let up = mediaKey(data1: 0x0A00), released = mediaKey(data1: 7 << 16 | 0x0B00)
     expect(up?.key == .volumeUp && up?.down == true && released?.key == .mute && released?.down == false && mediaKey(data1: 16 << 16 | 0x0A00) == nil, "volume keys are read, play/pause left alone")
     expect(stepped(0.5, up: true, fine: false) == 0.5625 && stepped(0.5, up: false, fine: true) == 0.484375 && stepped(1, up: true, fine: false) == 1
