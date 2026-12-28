@@ -25,6 +25,7 @@ Run it before every pull request.
 | `MacTouch --check` | What MacTouch sees: displays, touch screens and what it does with each, profiles, permissions |
 | `MacTouch --probe` | Run without posting events; logs contacts |
 | `MacTouch --display=main --touch=x1,y1,x2,y2[,hold[,move]]` | Make one touch with a made-up finger, in points on the display, and post its events: gestures can be tested with no touch screen |
+| `MacTouch --renew-login-item` | Run from the installed app after copying a new build over it: registers Start at Login again, which otherwise refuses the new build |
 | `MacTouch --probe --raw` | Also log every HID value, and every report from a driverless interface |
 | `MacTouch --capture=VID:PID[:INTERFACE]` | Take a USB device from macOS and print its descriptors and reports (see below) |
 

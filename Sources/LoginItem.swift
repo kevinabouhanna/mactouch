@@ -62,6 +62,22 @@ func setStartAtLogin(_ on: Bool) {
     }
 }
 
+/// --renew-login-item: after a new build replaced the app. launchd starts only the build that was
+/// registered (an ad hoc signature is known by its hash) and otherwise fails with exit code 78, so the
+/// login item is registered again. Does nothing when Start at Login is off.
+func renewLoginItem() -> Never {
+    guard loginAgent.status == .enabled else { print("start at login is not on: nothing to renew"); exit(0) }
+    // Without this launchd looks for the app that was replaced ("No such process: Contents/MacOS/MacTouch").
+    LSRegisterURL(Bundle.main.bundleURL as CFURL, true)
+    do {
+        try loginAgent.unregister()
+        Thread.sleep(forTimeInterval: 1)
+        try loginAgent.register()
+        print("login item renewed: \(loginAgent.status == .enabled ? "enabled" : "status \(loginAgent.status.rawValue)")")
+        exit(loginAgent.status == .enabled ? 0 : 1)
+    } catch { print("login item: \(error.localizedDescription)"); exit(1) }
+}
+
 /// Starts a fresh MacTouch process in place of this one. Under launchd that is an error exit, which
 /// the launch agent's KeepAlive restarts; a copy opened by hand reopens itself.
 func restartProcess() {
