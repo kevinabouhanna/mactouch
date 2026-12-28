@@ -242,7 +242,7 @@ func runSelfTest() -> Never {
         pointerShouldHide(idle: idle, touching: touching, buttonDown: down, onTouchScreen: here)
     }
     expect(hides(5) && !hides(1) && hides(0, touching: true) && !hides(5, down: true), "the pointer hides while touching or when the mouse is still, not mid-drag")
-    expect(!hides(5, here: false) && !hides(.infinity, here: false), "on a display that isn't a touch screen it stays, also after a touch sent it back there")
+    expect(!hides(5, here: false) && !hides(.infinity, here: false) && !hides(0, touching: true, here: false), "on a display that isn't a touch screen it stays, also during a touch and after one sent it back there")
     expect(pointerOnTouchScreen(CGPoint(x: -700, y: 400), screens: [cx158]) && !pointerOnTouchScreen(CGPoint(x: 10, y: 400), screens: [cx158])
            && !pointerOnTouchScreen(CGPoint(x: 10, y: 400), screens: []) && !pointerOnTouchScreen(nil, screens: [cx158]), "the display the pointer is on is told by its place")
     let up = mediaKey(data1: 0x0A00), released = mediaKey(data1: 7 << 16 | 0x0B00)

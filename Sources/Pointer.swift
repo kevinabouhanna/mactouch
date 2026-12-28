@@ -37,17 +37,24 @@ func showPointer() {
     while pointerHides > 0 { CGDisplayShowCursor(CGMainDisplayID()); pointerHides -= 1 }
 }
 
-/// Whether the pointer stays hidden, or is to be hidden now. A touch brings it to the touch screen.
+/// Whether the pointer stays hidden, or is to be hidden now. Not every touch brings it to the touch screen
+/// (the piano, a drawing, a swipe), and the mouse can take it away during one.
 func pointerShouldHide(idle: Double, touching: Bool, buttonDown: Bool, onTouchScreen: Bool) -> Bool {
-    touching || onTouchScreen && !buttonDown && idle > pointerIdleSecs
+    onTouchScreen && (touching || !buttonDown && idle > pointerIdleSecs)
 }
 func pointerOnTouchScreen(_ at: CGPoint?, screens: [CGRect]) -> Bool { at.map { p in screens.contains { $0.contains(p) } } ?? false }
 
-/// Hides or shows it for where it is now (`at`, when it was just sent there).
-func updatePointer(at: CGPoint? = nil) {
+/// The displays touches go to: a touch screen that isn't paired yet touches the one the gestures use.
+func touchedScreens() -> [CGRect] {
+    let unpaired = activeDevice.map { $0.display == nil } ?? false
+    return (touchDevices().compactMap(\.display) + (unpaired ? [targetDisplay()] : [])).map(CGDisplayBounds)
+}
+
+/// Hides or shows it for where it is now.
+func updatePointer() {
     guard cfg.hidePointer, touchDisplay() != nil else { showPointer(); return }
     let down = [CGMouseButton.left, .right].contains { CGEventSource.buttonState(.hidSystemState, button: $0) }
-    let here = pointerOnTouchScreen(at ?? CGEvent(source: nil)?.location, screens: touchDevices().compactMap(\.display).map(CGDisplayBounds))
+    let here = pointerOnTouchScreen(CGEvent(source: nil)?.location, screens: touchedScreens())
     if pointerShouldHide(idle: now() - lastHandActivity, touching: lastN > 0, buttonDown: down, onTouchScreen: here) { hidePointer() }
     else if !here { showPointer() }
 }
