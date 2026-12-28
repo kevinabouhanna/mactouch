@@ -72,6 +72,23 @@ func pressMove(edge: Bool, clicks: Int64, titlebar: Bool, oneFingerScroll: Bool,
     if clicks > 1 && !titlebar { return .select }
     return oneFingerScroll && !dragApp ? .scroll : .drag
 }
+// With one-finger scroll, a sideways move that starts on something that slides sideways drags it: a
+// slider, or a light's tile in Home Control, which dims by sliding (its web view gives the tile's
+// class; to Accessibility it is a check box). Up or down still scrolls. Only asked once a touch has
+// moved sideways or been held, so a tap or a scroll never waits for it.
+let slidingClasses: Set<String> = ["tile-toggle"]
+func slidesSideways(role: String?, classes: [String]) -> Bool { role == "AXSlider" || !slidingClasses.isDisjoint(with: classes) }
+var slidesAt: (CGPoint) -> Bool = { p in   // the self-test puts its own here
+    guard AXIsProcessTrusted() else { return false }
+    axTimeout(0.15); defer { axTimeout(axTouchTimeout) }   // a web view's first answer took 38 ms
+    guard let e = element(at: p) else { return false }
+    func value(_ name: String) -> AnyObject? {
+        var v: AnyObject?
+        return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v : nil
+    }
+    return slidesSideways(role: value(kAXRoleAttribute) as? String, classes: value("AXDOMClassList") as? [String] ?? [])
+}
+func slideDrag(from s: CGPoint, to p: CGPoint) -> Bool { abs(p.x - s.x) > abs(p.y - s.y) && slidesAt(s) }
 var slots: [Int: Slot] = [:]   // keyed by contact collection cookie (contactRejection, Touchscreens.swift)
 var mode = Mode.idle, dirty = false, pressSeq = 0, lastN = 0
 var lastPt = CGPoint.zero, twoStart = CGPoint.zero
@@ -803,6 +820,8 @@ func commit() {
                     // Still holding without moving: right click now rather than waiting for the lift.
                     DispatchQueue.main.asyncAfter(deadline: .now() + heldRightClickSecs) {
                         guard case .held(let h) = mode, pressSeq == seq else { return }
+                        // On something that slides, the finger may still be about to: the lift right-clicks.
+                        if slidesAt(h) { log("still held on something that slides: move to slide, lift to right-click"); return }
                         holdRing.hide(); rightClick(h, "long press"); mode = .done
                     }
                 case .rightClick: rightClick(s, "long press"); mode = .done
@@ -822,6 +841,8 @@ func commit() {
                     dragOffset = CGPoint(x: snap.x - s.x, y: snap.y - s.y)
                     startDrag(snap, shifted(p))   // which moves the pointer onto the edge first
                 case .select: startDrag(lastTapPt, p, clicks: pressClicks)
+                // A slide already waiting for the pointer to settle stays one, whichever way it goes on.
+                case .scroll where settleWait != nil || slideDrag(from: s, to: p): startDrag(s, p)
                 case .scroll:
                     mode = .scroll1; accX = 0; accY = 0; scrollSamples = []
                     beginScroll(); fingerScroll(p.x - s.x, p.y - s.y); log("scroll start (1 finger)")

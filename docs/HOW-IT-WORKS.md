@@ -156,6 +156,8 @@ drop a resting finger for a moment, which splits one press into a tap and a seco
 With one-finger scroll, some places need an immediate drag instead of a scroll. MacTouch looks up
 the window under the finger at touch-down:
 
+- a sideways move that starts on a slider, or on a light's tile in Home Control, slides it; up or
+  down still scrolls. Held there, the right click waits for the lift, so there is time to slide;
 - the desktop drags at once, so icons can be selected and moved;
 - the top 44 pt of a normal window (title bar or toolbar) drags at once, so windows move. A press
   there must move 20 pt before it drags (10 pt elsewhere), so a finger rolling on a missed window

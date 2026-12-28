@@ -129,6 +129,7 @@ be changed later from the menu bar.
 | Three or four fingers, swipe up/down | Mission Control / App Exposé | same |
 | One finger at a window edge, move | Resize the window | same |
 
+- With one-finger scroll, moving sideways on a slider (or a light in Home Control) slides it.
 - With one-finger scroll, the desktop, title bars, window edges and drag apps drag at once instead
   of scrolling.
 - After a touch, the pointer goes back to where the mouse or trackpad left it.
