@@ -156,6 +156,22 @@ code size, latency or safety. Newest first within each area.
   Self-test: "Hold Left Button: off unless chosen".
 - **Revisit if**: a third hold action is requested; it would become a choice, not another toggle.
 
+## Brightness
+
+### Brightness starts from the picture, not from the saved level
+
+- **Decision**: a brightness key reads the display's gamma table and steps from the level it is at. A
+  table's highest value is its level, and full is the same curves with that value at 1. MacTouch's
+  saved level is only put back after launch, wake or a display change.
+- **Context**: with MacTouch at 100% and MonitorControl dimming the same display to 27%, brightness up
+  showed a full bar and did nothing; and the first table read was kept as the original, dimmed or not.
+- **Rejected**: remembering the first table as the original, which may be another app's; restoring
+  ColorSync's settings, which resets every display; setting the level again whenever it changes, a tug
+  of war with the other app.
+- **Guardrails**: a profile whose channels all peak below 1 is taken for a dimmed one, and 100% raises
+  it to 1. Self-test: "Brightness: from the picture as it is".
+- **Revisit if**: macOS tells which app set a display's table.
+
 ## Digitizers
 
 ### Contact collections are recognised by rule, not by device (#3, 522c1f8, 71dfc3c)

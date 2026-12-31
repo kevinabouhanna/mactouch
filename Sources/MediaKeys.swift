@@ -48,8 +48,7 @@ func handleMediaKey(_ k: MediaKey, down: Bool, fine: Bool) -> Bool {
     case .brightnessUp, .brightnessDown:   // the display used last, by finger or by mouse
         guard lastInputWasTouch || CGEvent(source: nil).map({ CGDisplayBounds(d).contains($0.location) }) == true else { return false }
         if down {
-            softBrightness.set(stepped(softBrightness.level, up: k == .brightnessUp, fine: fine, lowest: 1.0 / 16), on: d)
-            hud.show("sun.max.fill", softBrightness.level, on: d)
+            hud.show("sun.max.fill", softBrightness.press(up: k == .brightnessUp, fine: fine, on: d), on: d)
         }
     case .volumeUp, .volumeDown, .mute:   // whenever sound plays through the touch display
         guard #available(macOS 14.2, *), softVolume.device(of: d) != nil else { return false }
@@ -79,29 +78,92 @@ func startKeyTap() {
     keyTap = tap
 }
 
+/// A display's gamma table: what each channel's values come out as.
+struct GammaTable {
+    var r: [CGGammaValue], g: [CGGammaValue], b: [CGGammaValue]
+
+    /// How bright white comes out, 0 to 1: the table's highest value. A colour profile bends the curves
+    /// and may lower a channel or two, but leaves one at the top; one below that is dimmed, whoever did it.
+    var level: Double {
+        let top = Double([r, g, b].compactMap { $0.max() }.max() ?? 0)
+        return top > 1 - levelTolerance ? 1 : top
+    }
+    /// The same curves with white at `level`. A black table has no curve left: a straight line, then.
+    func scaled(to level: Double) -> GammaTable {
+        let top = [r, g, b].compactMap { $0.max() }.max() ?? 0
+        guard Double(top) >= blackLevel else {
+            let line = r.indices.map { CGGammaValue(level) * CGGammaValue($0) / CGGammaValue(max(r.count - 1, 1)) }
+            return GammaTable(r: line, g: line, b: line)
+        }
+        let k = CGGammaValue(level) / top
+        return GammaTable(r: r.map { $0 * k }, g: g.map { $0 * k }, b: b.map { $0 * k })
+    }
+}
+let levelTolerance = 0.005   // under half a fine step (1/64)
+let blackLevel = 0.01
+
+/// When MacTouch looks at the picture: a brightness key; first after launch, wake or a display change;
+/// and again a little later, as macOS may put its own table back late.
+enum BrightnessMoment { case key(up: Bool, fine: Bool), settled, later }
+
+/// What to do about the picture: the level it is at, the level to go to (the same: leave it alone), and
+/// whether another app dimmed it.
+///
+/// A key starts from the picture as it is, not from MacTouch's own saved level: another app may have
+/// dimmed the display too. After wake or a display change MacTouch puts its own level back once; after
+/// that only over a full picture (macOS's doing), so that it never fights another app over it.
+func brightnessStep(_ table: GammaTable, saved: Double, at moment: BrightnessMoment) -> (from: Double, to: Double, elsewhere: Bool) {
+    let from = table.level, off = abs(from - saved) > levelTolerance
+    let to: Double
+    switch moment {
+    case .key(true, let fine): to = stepped(from, up: true, fine: fine, lowest: 1.0 / 16)
+    case .key(false, let fine): to = min(stepped(from, up: false, fine: fine, lowest: 1.0 / 16), from)   // never brighter
+    case .settled: to = saved < 1 && off && from >= blackLevel ? saved : from
+    case .later: to = saved < 1 && from == 1 ? saved : from
+    }
+    return (from, to, from < 1 && off)
+}
+
 /// Dims the picture by scaling the display's gamma table. macOS puts the table back when MacTouch
 /// ends, and after display changes and wake, so it is applied again then.
 final class SoftBrightness {
-    typealias Table = (r: [CGGammaValue], g: [CGGammaValue], b: [CGGammaValue])
-    private(set) var level = min(max(defaults.object(forKey: "softBrightness") as? Double ?? 1, 1.0 / 16), 1)
-    private var original: [CGDirectDisplayID: Table] = [:], dimmed = false
+    private var level = min(max(defaults.object(forKey: "softBrightness") as? Double ?? 1, 1.0 / 16), 1)   // the last one set here
+    private var reported: Double?, seq = 0   // the level another app was last logged for; the latest reapply()
 
-    func set(_ v: Double, on d: CGDirectDisplayID) { level = v; defaults.set(v, forKey: "softBrightness"); apply(on: d) }
-    func apply(on d: CGDirectDisplayID) {
-        guard dimmed || level < 1 else { return }
-        if original[d] == nil {
-            var n: UInt32 = 0; let size = CGDisplayGammaTableCapacity(d)
-            var t: Table = (.init(repeating: 0, count: Int(size)), .init(repeating: 0, count: Int(size)), .init(repeating: 0, count: Int(size)))
-            guard CGGetDisplayTransferByTable(d, size, &t.r, &t.g, &t.b, &n) == .success, n > 1 else { log("brightness: no gamma table for display \(d)"); return }
-            original[d] = (Array(t.r.prefix(Int(n))), Array(t.g.prefix(Int(n))), Array(t.b.prefix(Int(n))))
-        }
-        let t = original[d]!, k = CGGammaValue(level)
-        let e = CGSetDisplayTransferByTable(d, UInt32(t.r.count), t.r.map { $0 * k }, t.g.map { $0 * k }, t.b.map { $0 * k })
-        dimmed = level < 1
-        if e != .success { log("brightness: could not set display \(d) (\(e.rawValue))") }
-    }
+    /// A brightness key; returns the level the picture is at after it, nil if that can't be told.
+    func press(up: Bool, fine: Bool, on d: CGDirectDisplayID) -> Double? { update(d, at: .key(up: up, fine: fine)) }
+
     func reapply() {
-        for s in [0.5, 2.0, 5.0] { DispatchQueue.main.asyncAfter(deadline: .now() + s) { if self.dimmed || self.level < 1, let d = touchDisplay() { self.apply(on: d) } } }
+        seq += 1; let q = seq   // display changes come in bursts: only the last one's looks count
+        for (s, moment) in [(0.5, BrightnessMoment.settled), (2, .later), (5, .later)] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + s) { if q == self.seq, let d = touchDisplay() { _ = self.update(d, at: moment) } }
+        }
+    }
+
+    private func update(_ d: CGDirectDisplayID, at moment: BrightnessMoment) -> Double? {
+        guard let table = read(d) else { log("brightness: no gamma table for display \(d)"); return nil }
+        let step = brightnessStep(table, saved: level, at: moment)
+        func pct(_ v: Double) -> String { "\(Int((v * 100).rounded()))%" }
+        let name = "\(displayName(d)) (display \(d))"
+        if !step.elsewhere { reported = nil } else if reported.map({ abs($0 - step.from) > levelTolerance }) ?? true {
+            log("brightness: another app has \(name) at \(pct(step.from)); MacTouch's own level is \(pct(level))")
+            reported = step.from
+        }
+        if step.to != step.from {
+            let t = table.scaled(to: step.to), e = CGSetDisplayTransferByTable(d, UInt32(t.r.count), t.r, t.g, t.b)
+            guard e == .success else { log("brightness: could not set \(name) (\(e.rawValue))"); return step.from }
+            var why = "after launch, wake or a display change"
+            if case .key = moment { why = "by key" }
+            log("brightness: \(pct(step.from)) to \(pct(step.to)) on \(name), \(why)")
+        }
+        if case .key = moment { level = step.to; defaults.set(level, forKey: "softBrightness") }
+        return step.to
+    }
+    private func read(_ d: CGDirectDisplayID) -> GammaTable? {
+        let size = CGDisplayGammaTableCapacity(d), none = [CGGammaValue](repeating: 0, count: Int(size))
+        var t = GammaTable(r: none, g: none, b: none), n: UInt32 = 0
+        guard CGGetDisplayTransferByTable(d, size, &t.r, &t.g, &t.b, &n) == .success, n > 1 else { return nil }
+        return GammaTable(r: Array(t.r.prefix(Int(n))), g: Array(t.g.prefix(Int(n))), b: Array(t.b.prefix(Int(n))))
     }
 }
 let softBrightness = SoftBrightness()

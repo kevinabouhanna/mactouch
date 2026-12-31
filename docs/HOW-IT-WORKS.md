@@ -10,6 +10,7 @@ gesture rules, and the reasons for them. Design choices and rejected alternative
 - [Gestures](#gestures)
 - [Touchscreens and profiles](#touchscreens-and-profiles)
 - [Sleep, wake and the lock screen](#sleep-wake-and-the-lock-screen)
+- [Brightness](#brightness)
 - [Accessibility Keyboard](#accessibility-keyboard)
 - [Calibration](#calibration)
 - [Music](#music)
@@ -275,6 +276,25 @@ on a sleeping display only wakes it; it does not click.
 Touch also works on the lock screen. With the Accessibility Keyboard turned on, you can wake the Mac
 and type your password by touch, without a mouse or keyboard attached. Turn off the keyboard's fade
 first; see [Troubleshooting](../README.md#troubleshooting).
+
+## Brightness
+
+Some displays, such as the ARZOPA A1T, take no brightness commands, so the keyboard's brightness keys
+dim the picture on the Mac: MacTouch scales the display's gamma table. That is below whatever the
+display's own buttons are set to, and any app can do it to the same table. MonitorControl does, for a
+display without commands, and with **Sync brightness changes from Built-in and Apple displays** on it
+follows the built-in screen down. So:
+
+- a key press reads the table and steps from the level the picture is really at, which is also the
+  level shown; 100% is always the full picture. The curves of a colour profile are scaled, not replaced;
+- MacTouch puts its own level back once after launch, wake or a display change, and shortly after that
+  only if macOS has put the full picture back. At 100% of its own it leaves another app's dimming
+  alone. It never watches the table to win it back;
+- the log has a line for each change it makes, and one when another app has dimmed the touch display.
+
+To stop two apps dimming one screen, see [Troubleshooting](../README.md#troubleshooting). An app that
+dims with a dark window over the screen instead (MonitorControl's **Avoid gamma table manipulation**)
+doesn't show in the table: MacTouch can neither see nor undo it.
 
 ## Accessibility Keyboard
 
