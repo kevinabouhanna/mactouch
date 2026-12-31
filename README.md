@@ -151,7 +151,7 @@ and Zoom): [Gestures](docs/HOW-IT-WORKS.md#gestures).
 | Two-Finger Tap Right-Clicks | Two-finger tap as a right click (multi-touch screens only) |
 | Show Pointer Only While Using the Mouse | On the touch screen, the pointer is hidden while touching and after 3 s without the mouse or trackpad; on your other displays it stays (on by default) |
 | Swipe In from Edges for Dock and Menu Bar | One finger in from the top edge shows an auto-hidden menu bar, from the Dock's edge the Dock (on by default) |
-| Brightness and Volume Keys | The keyboard's keys dim the touch display's picture, and turn down the sound played through it, on the Mac: for displays that take no commands, such as the ARZOPA A1T. Volume needs macOS 14.2 and the System Audio Recording permission (on by default) |
+| Brightness and Volume Keys | The keyboard's keys dim the touch display's picture, and turn down the sound played through it, on the Mac: for displays that take no commands, such as the ARZOPA A1T. 100% is always the full picture, also when another app dimmed it ([MonitorControl and others](#troubleshooting)). Volume needs macOS 14.2 and the System Audio Recording permission (on by default) |
 | Follow System Scroll Direction | Scroll as the Mac's Natural Scrolling setting says (on by default); a change there counts from the next touch |
 | Invert Scrolling | Reverse both scroll gestures, when they do not follow the system |
 | Accessibility Keyboard ▸ Show Keyboard | Turn the macOS Accessibility Keyboard on or off |
@@ -290,6 +290,17 @@ two Spaces.
 
 **A drag near the edge of a maximized window does not scroll.** Window edges resize. Start the drag
 further in, or turn off **Resize Windows at Edges**.
+
+**The touch display is dim, and its brightness doesn't come back.** Another app may be dimming the same
+picture in software. MonitorControl does that to displays that take no commands, and can copy the
+built-in screen's brightness to them. The brightness keys, with the touch display in use, bring the
+picture back to full whoever dimmed it, and the log (**Open Log**) says when another app had it dimmed.
+That app may dim it again, and MonitorControl may ask whether "f.lux or similar" is running: that is
+MacTouch. Let one app do the dimming. In MonitorControl's settings, turn off **Sync brightness changes
+from Built-in and Apple displays**, set the touch display's slider to 100%, and leave **Avoid gamma
+table manipulation** off for it: with that on, it dims with a dark window, which MacTouch cannot see or
+undo. Or turn off **Brightness and Volume Keys** in MacTouch and let MonitorControl do it.
+[Details](docs/HOW-IT-WORKS.md#brightness).
 
 **A slider or control moves the wrong way.** With one-finger scroll, that app receives scrolls.
 Switch to the app, open the MacTouch menu and choose **Drag Apps → Add …**.

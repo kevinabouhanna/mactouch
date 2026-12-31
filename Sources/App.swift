@@ -348,6 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if key == "paused" { endGesture() }
         if key == "keyboardFollowsTouch" { defaults.removeObject(forKey: keyboardOffForNoTouchscreen) }
         setSetting(key, !value(key, id), profile: id)
+        if key == "mediaKeys" { softBrightness.switched() }
         if key == "mediaKeys", #available(macOS 14.2, *) { softVolume.update() }
         if key == "paused" { updateSeizes() }   // paused screens go back to macOS
         updateIcon()

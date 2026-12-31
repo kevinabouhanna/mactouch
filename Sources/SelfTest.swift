@@ -262,6 +262,50 @@ func runSelfTest() -> Never {
     expect(up?.key == .volumeUp && up?.down == true && released?.key == .mute && released?.down == false && mediaKey(data1: 16 << 16 | 0x0A00) == nil, "volume keys are read, play/pause left alone")
     expect(stepped(0.5, up: true, fine: false) == 0.5625 && stepped(0.5, up: false, fine: true) == 0.484375 && stepped(1, up: true, fine: false) == 1
            && stepped(0.0625, up: false, fine: false, lowest: 0.0625) == 0.0625, "keys step by a sixteenth, or a quarter of it, within bounds")
+    // Brightness: from the picture as it is, whoever dimmed it, and full is the profile's own curve.
+    do {
+        let ramp = (0..<256).map { CGGammaValue($0) / 255 }
+        let plain = GammaTable(r: ramp, g: ramp, b: ramp)
+        let profile = GammaTable(r: ramp.map { pow($0, 1.2) }, g: ramp.map { 0.96 * pow($0, 1.1) }, b: ramp.map { 0.9 * $0 })
+        func same(_ a: GammaTable, _ b: GammaTable) -> Bool { zip(a.r + a.g + a.b, b.r + b.g + b.b).allSatisfy { abs($0 - $1) < 1e-4 } }
+        func press(_ t: GammaTable, _ saved: Double, up: Bool, fine: Bool = false) -> (table: GammaTable, level: Double) {
+            let s = brightnessStep(t, saved: saved, at: .key(up: up, fine: fine))
+            return (s.to == s.from ? t : t.scaled(to: s.to), s.to)
+        }
+        func pressed(_ t: GammaTable, _ saved: Double, up: Bool, times: Int) -> (table: GammaTable, level: Double) {
+            (0..<times).reduce((t, saved)) { s, _ in press(s.0, s.1, up: up) }
+        }
+        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-4 }
+        let dimmed = brightnessStep(plain.scaled(to: 0.2716526), saved: 1, at: .key(up: true, fine: false))
+        expect(near(dimmed.from, 0.2716526) && dimmed.to == 0.3125 && dimmed.elsewhere, "saved 100%, another app has the picture at 27%: up goes on from 27%: \(dimmed)")
+        for (name, t) in [("a plain table", plain), ("a colour profile", profile)] {
+            let first = pressed(t.scaled(to: 0.2716526), 1, up: true, times: 12)
+            expect(first.level == 1 && same(first.table, t), "\(name) dimmed before MacTouch first reads it: up to 100% is the full picture, white at \(first.table.level)")
+            let low = pressed(t, 1, up: false, times: 20), back = pressed(low.table, low.level, up: true, times: 15)
+            expect(low.level == 1.0 / 16 && same(low.table, t.scaled(to: 1.0 / 16)), "\(name): down stops at the lowest step, \(low.level)")
+            expect(back.level == 1 && same(back.table, t), "\(name): and back up it is as it was, \(back.level)")
+        }
+        let half = profile.scaled(to: 0.5)
+        expect(near(Double(half.r[128] / half.r[255]), Double(profile.r[128])) && near(Double(half.b[255]), 0.45), "a colour profile is scaled, its curves and white kept")
+        expect(press(plain.scaled(to: 0.5), 0.5, up: true, fine: true).level == 0.515625 && press(plain.scaled(to: 0.2716526), 1, up: false, fine: true).level == 0.25,
+               "fine steps are a quarter, from the picture as it is")
+        expect(near(press(plain.scaled(to: 0.03), 1, up: false).level, 0.03) && press(plain.scaled(to: 0.03), 1, up: true).level == 0.0625, "down never makes a darker picture brighter")
+        expect(press(plain, 0.5, up: false).level == 0.9375, "macOS put the full picture back: down starts at 100%")
+        expect(same(press(plain.scaled(to: 0), 1, up: true).table, plain.scaled(to: 0.0625)), "a black table comes back as a straight line")
+        func after(_ picture: Double, saved: Double, _ m: BrightnessMoment) -> (from: Double, to: Double, elsewhere: Bool) { brightnessStep(plain.scaled(to: picture), saved: saved, at: m) }
+        for m in [BrightnessMoment.settled, .later] {
+            let left = after(0.27, saved: 1, m)
+            expect(left.to == left.from && left.elsewhere, "at 100% of its own, MacTouch leaves another app's dimming alone, and says so")
+            expect(after(1, saved: 0.5, m).to == 0.5 && !after(1, saved: 0.5, m).elsewhere, "its own level is put back over a full picture")
+            let own = after(0.5, saved: 0.5, m)
+            expect(own.to == own.from && !own.elsewhere, "its own level already there is left as it is")
+        }
+        let full = brightnessStep(plain, saved: 0.25, at: .key(up: true, fine: false), resetting: true)
+        let other = brightnessStep(plain.scaled(to: 0.5), saved: 0.25, at: .key(up: true, fine: false), resetting: true)
+        expect(full.to == 0.3125 && other.to == 0.5625, "a key right after wake, over macOS's full picture, steps from the saved level: \(full), \(other)")
+        expect(after(0.5, saved: 0.5, .off).to == 1 && near(after(0.27, saved: 0.5, .off).to, 0.27) && near(after(0.27, saved: 1, .off).to, 0.27), "its keys turned off: its own dimming goes, another app's stays")
+        expect(after(0.27, saved: 0.5, .settled).to == 0.5 && near(after(0.27, saved: 0.5, .later).to, 0.27), "over another app's level it is put back once, not again")
+    }
     var inS: [Float] = [1, -1, 1, -1], outS: [Float] = [9, 9, 9, 9]
     inS.withUnsafeMutableBytes { a in outS.withUnsafeMutableBytes { b in
         var i = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(mNumberChannels: 2, mDataByteSize: 16, mData: a.baseAddress))
