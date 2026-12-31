@@ -300,6 +300,10 @@ func runSelfTest() -> Never {
             let own = after(0.5, saved: 0.5, m)
             expect(own.to == own.from && !own.elsewhere, "its own level already there is left as it is")
         }
+        let full = brightnessStep(plain, saved: 0.25, at: .key(up: true, fine: false), resetting: true)
+        let other = brightnessStep(plain.scaled(to: 0.5), saved: 0.25, at: .key(up: true, fine: false), resetting: true)
+        expect(full.to == 0.3125 && other.to == 0.5625, "a key right after wake, over macOS's full picture, steps from the saved level: \(full), \(other)")
+        expect(after(0.5, saved: 0.5, .off).to == 1 && near(after(0.27, saved: 0.5, .off).to, 0.27) && near(after(0.27, saved: 1, .off).to, 0.27), "its keys turned off: its own dimming goes, another app's stays")
         expect(after(0.27, saved: 0.5, .settled).to == 0.5 && near(after(0.27, saved: 0.5, .later).to, 0.27), "over another app's level it is put back once, not again")
     }
     var inS: [Float] = [1, -1, 1, -1], outS: [Float] = [9, 9, 9, 9]

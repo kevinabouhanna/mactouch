@@ -289,7 +289,9 @@ follows the built-in screen down. So:
   level shown; 100% is always the full picture. The curves of a colour profile are scaled, not replaced;
 - MacTouch puts its own level back once after launch, wake or a display change, and shortly after that
   only if macOS has put the full picture back. At 100% of its own it leaves another app's dimming
-  alone. It never watches the table to win it back;
+  alone. It never watches the table to win it back. A full picture is always taken for macOS's: MacTouch's
+  own level comes over one that another app made full too;
+- with **Brightness and Volume Keys** turned off, the picture is full again and left to other apps;
 - the log has a line for each change it makes, and one when another app has dimmed the touch display.
 
 To stop two apps dimming one screen, see [Troubleshooting](../README.md#troubleshooting). An app that

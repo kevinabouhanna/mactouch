@@ -103,23 +103,25 @@ let levelTolerance = 0.005   // under half a fine step (1/64)
 let blackLevel = 0.01
 
 /// When MacTouch looks at the picture: a brightness key; first after launch, wake or a display change;
-/// and again a little later, as macOS may put its own table back late.
-enum BrightnessMoment { case key(up: Bool, fine: Bool), settled, later }
+/// again a little later, as macOS may put its own table back late; and when the keys are turned off.
+enum BrightnessMoment { case key(up: Bool, fine: Bool), settled, later, off }
 
 /// What to do about the picture: the level it is at, the level to go to (the same: leave it alone), and
 /// whether another app dimmed it.
 ///
 /// A key starts from the picture as it is, not from MacTouch's own saved level: another app may have
 /// dimmed the display too. After wake or a display change MacTouch puts its own level back once; after
-/// that only over a full picture (macOS's doing), so that it never fights another app over it.
-func brightnessStep(_ table: GammaTable, saved: Double, at moment: BrightnessMoment) -> (from: Double, to: Double, elsewhere: Bool) {
+/// that only over a full picture (macOS's doing), so that it never fights another app over it. `resetting`:
+/// that is still to come, so for a key a full picture is macOS's reset, and it steps from the saved level.
+func brightnessStep(_ table: GammaTable, saved: Double, at moment: BrightnessMoment, resetting: Bool = false) -> (from: Double, to: Double, elsewhere: Bool) {
     let from = table.level, off = abs(from - saved) > levelTolerance
-    let to: Double
+    let start = resetting && from == 1 ? saved : from, to: Double
     switch moment {
-    case .key(true, let fine): to = stepped(from, up: true, fine: fine, lowest: 1.0 / 16)
-    case .key(false, let fine): to = min(stepped(from, up: false, fine: fine, lowest: 1.0 / 16), from)   // never brighter
+    case .key(true, let fine): to = stepped(start, up: true, fine: fine, lowest: 1.0 / 16)
+    case .key(false, let fine): to = min(stepped(start, up: false, fine: fine, lowest: 1.0 / 16), start)   // never brighter
     case .settled: to = saved < 1 && off && from >= blackLevel ? saved : from
     case .later: to = saved < 1 && from == 1 ? saved : from
+    case .off: to = off ? from : 1   // only its own dimming
     }
     return (from, to, from < 1 && off)
 }
@@ -128,21 +130,34 @@ func brightnessStep(_ table: GammaTable, saved: Double, at moment: BrightnessMom
 /// ends, and after display changes and wake, so it is applied again then.
 final class SoftBrightness {
     private var level = min(max(defaults.object(forKey: "softBrightness") as? Double ?? 1, 1.0 / 16), 1)   // the last one set here
-    private var reported: Double?, seq = 0   // the level another app was last logged for; the latest reapply()
+    private var reported: Double?   // the level another app was last logged for
+    private var seq = 0, resetting = false   // the latest reapply(), and whether its first look is still to come
 
     /// A brightness key; returns the level the picture is at after it, nil if that can't be told.
     func press(up: Bool, fine: Bool, on d: CGDirectDisplayID) -> Double? { update(d, at: .key(up: up, fine: fine)) }
 
     func reapply() {
         seq += 1; let q = seq   // display changes come in bursts: only the last one's looks count
+        guard cfg.mediaKeys else { resetting = false; return }
+        resetting = true
         for (s, moment) in [(0.5, BrightnessMoment.settled), (2, .later), (5, .later)] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + s) { if q == self.seq, let d = touchDisplay() { _ = self.update(d, at: moment) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + s) {
+                guard q == self.seq else { return }
+                if let d = touchDisplay() { _ = self.update(d, at: moment) }
+                self.resetting = false
+            }
         }
+    }
+    /// Brightness and Volume Keys was turned on or off. Off, the picture is full again, for another app to
+    /// dim if it does; on, the level set here comes back.
+    func switched() {
+        reapply()
+        if !cfg.mediaKeys, let d = touchDisplay() { _ = update(d, at: .off) }
     }
 
     private func update(_ d: CGDirectDisplayID, at moment: BrightnessMoment) -> Double? {
         guard let table = read(d) else { log("brightness: no gamma table for display \(d)"); return nil }
-        let step = brightnessStep(table, saved: level, at: moment)
+        let step = brightnessStep(table, saved: level, at: moment, resetting: resetting)
         func pct(_ v: Double) -> String { "\(Int((v * 100).rounded()))%" }
         let name = "\(displayName(d)) (display \(d))"
         if !step.elsewhere { reported = nil } else if reported.map({ abs($0 - step.from) > levelTolerance }) ?? true {
@@ -153,10 +168,10 @@ final class SoftBrightness {
             let t = table.scaled(to: step.to), e = CGSetDisplayTransferByTable(d, UInt32(t.r.count), t.r, t.g, t.b)
             guard e == .success else { log("brightness: could not set \(name) (\(e.rawValue))"); return step.from }
             var why = "after launch, wake or a display change"
-            if case .key = moment { why = "by key" }
+            if case .key = moment { why = "by key" } else if case .off = moment { why = "its keys were turned off" }
             log("brightness: \(pct(step.from)) to \(pct(step.to)) on \(name), \(why)")
         }
-        if case .key = moment { level = step.to; defaults.set(level, forKey: "softBrightness") }
+        if case .key = moment { level = max(step.to, 1.0 / 16); defaults.set(level, forKey: "softBrightness") }
         return step.to
     }
     private func read(_ d: CGDirectDisplayID) -> GammaTable? {
